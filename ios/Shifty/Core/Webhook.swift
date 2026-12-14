@@ -4,7 +4,8 @@ import Foundation
 /// Siri, a widget, the Live Activity or a place's notification, is POSTed as JSON to an address the user sets, with its
 /// time, its workplace and where the iPhone was, where the location is allowed. The server answers whether it took it,
 /// in its own words, and a notification shows them. A shift added or changed by hand, or one from iCloud, is not sent.
-/// Here what is sent and what is read back, without the network (Live/WebhookSend.swift sends).
+/// What became of each, a day's detail shows. Here what is sent and what is read back, what became of each and the
+/// address as its page shows it, without the network (Live/WebhookSend.swift sends and keeps).
 enum Webhook {
     /// A shift started or ended, or a check of the address, which the server is to report nowhere.
     enum Event: String {
@@ -121,5 +122,95 @@ enum Webhook {
         guard let parts = URLComponents(string: trimmed), parts.scheme?.lowercased() == "https",
               let host = parts.host, !host.isEmpty else { return nil }
         return parts.url
+    }
+
+    /// An address as its workplace's page shows it once kept: its host, and dots for the rest, which may hold a key.
+    /// Nothing where it can't be sent to.
+    static func masked(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard address(trimmed) != nil, let parts = URLComponents(string: trimmed), let host = parts.host else { return "" }
+        let port = parts.port.map { ":\($0)" } ?? ""
+        let bare = (parts.path.isEmpty || parts.path == "/") && parts.query == nil && parts.fragment == nil
+        return host + port + (bare ? "" : "/•••")
+    }
+
+    // MARK: What became of each
+
+    /// A shift's start or end sent, and what became of it: kept on this iPhone alone, as the address is, for a day's
+    /// detail to show whether it was reported.
+    struct Sending: Codable, Equatable {
+        var shift: String
+        /// Its Event: "start" or "end".
+        var event: String
+        /// The shift's start or end, as it was sent.
+        var at: Date
+        /// When it was sent.
+        var sent: Date
+        /// Whether the server took it; none while it is on its way, or where the app was stopped before the answer.
+        var ok: Bool?
+    }
+
+    /// How long the sendings are kept, in days: as the place's crossings.
+    static let keptDays = 120
+    /// A sending with no answer after this was cut off: as not taken.
+    static let longestWait: TimeInterval = 120
+
+    /// The sendings with one more: in place of the shift's earlier one of the same event, and those sent more than
+    /// four months before `now` let go.
+    static func keeping(_ sending: Sending, in list: [Sending], now: Date) -> [Sending] {
+        let since = now.addingTimeInterval(-Double(keptDays) * 86_400)
+        return list.filter { $0.sent > since && ($0.shift != sending.shift || $0.event != sending.event) } + [sending]
+    }
+
+    /// A shift's start or end, as its sending left it.
+    enum Mark: Equatable {
+        /// Sent with this time, and taken.
+        case taken(Date)
+        /// Sent with this time, and not taken, or cut off before an answer.
+        case refused(Date)
+        /// Sent with this time, its answer still to come.
+        case waiting(Date)
+        /// Never sent: added or changed by hand, or with no address set.
+        case unsent
+
+        var isTaken: Bool {
+            if case .taken = self { return true }
+            return false
+        }
+
+        /// The day is to be fixed where it reports: not taken, or never sent.
+        var missed: Bool {
+            switch self {
+            case .refused, .unsent: return true
+            case .taken, .waiting: return false
+            }
+        }
+    }
+
+    /// A shift's start and end, as their sendings left them.
+    struct Marks: Equatable {
+        var start: Mark
+        /// None while the shift runs.
+        var end: Mark?
+
+        var missed: Bool { start.missed || end?.missed == true }
+        var taken: Bool { start.isTaken && end?.isTaken != false }
+    }
+
+    /// What a shift's sending left, where there is something to show: one of its sendings kept, or its workplace sending
+    /// since before it began (`since`; none where it doesn't send), what is missing then never sent. A day off, nothing.
+    static func marks(_ shift: Shift, _ list: [Sending], since: Date?, now: Date) -> Marks? {
+        guard shift.type == .work, !shift.deleted else { return nil }
+        let own = list.filter { $0.shift == shift.id }
+        guard !own.isEmpty || since.map({ shift.start >= $0 }) == true else { return nil }
+        func mark(_ event: Event) -> Mark {
+            guard let sending = own.last(where: { $0.event == event.rawValue }) else { return .unsent }
+            switch sending.ok {
+            case true?: return .taken(sending.at)
+            case false?: return .refused(sending.at)
+            case nil: return now.timeIntervalSince(sending.sent) < longestWait ? .waiting(sending.at) : .refused(sending.at)
+            }
+        }
+        return Marks(start: mark(.start), end: shift.end == nil ? nil : mark(.end))
     }
 }

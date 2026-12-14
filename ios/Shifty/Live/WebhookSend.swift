@@ -1,27 +1,119 @@
 import CoreLocation
 import Foundation
+import Security
 import UIKit
 import UserNotifications
 
-/// A workplace's sending, on this iPhone: whether it is on, and its address, kept here as the place's reminder is (the
-/// own workplace's under the keys below, another's with its id), not in iCloud or a backup; and the sending itself,
-/// after each shift started or ended here (ShiftStore.onStartOrEnd), with time to finish in the background. Its answer
-/// comes as a notification: a quiet one where the server took it and said so, one with a sound where it did not.
+/// A workplace's sending, on this iPhone: whether it is on and since when, kept here as the place's reminder is (the
+/// own workplace's under the keys below, another's with its id), not in iCloud; its address in the iPhone's keychain,
+/// as it may hold a key, out of the iPhone's backups too; what became of each sending, for a day's detail; and the
+/// sending itself, after each shift started or ended here (ShiftStore.onStartOrEnd), with time to finish in the
+/// background. Its answer comes as a notification: a quiet one where the server took it and said so, one with a sound
+/// where it did not.
 extension Webhook {
     static let onKey = "webhookOn"
     static let addressKey = "webhookAddress"
+    /// When the sending was turned on: a shift begun since that sent nothing shows as not sent.
+    static let sinceKey = "webhookSince"
+    /// What became of each sending (Sending), this iPhone's.
+    static let sendingsKey = "webhookSendings"
 
     static func on(_ place: String?) -> Bool {
         UserDefaults.standard.bool(forKey: Place.key(onKey, place))
     }
 
-    /// The address set for a workplace, if it can be sent to.
+    /// Since when a workplace sends, where it does.
+    static func since(_ place: String?) -> Date? {
+        guard on(place) else { return nil }
+        let time = UserDefaults.standard.double(forKey: Place.key(sinceKey, place))
+        return time > 0 ? Date(timeIntervalSince1970: time) : nil
+    }
+
+    /// The sending turned on or off on a workplace's page: since now, or since nothing.
+    static func turned(_ on: Bool, _ place: String?) {
+        let key = Place.key(sinceKey, place)
+        if on {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    /// The address kept for a workplace, as typed; empty where none.
+    static func keptAddress(_ place: String?) -> String {
+        let key = Place.key(addressKey, place)
+        // or one kept in the app's defaults: by 1.10's first builds until moved, or where the keychain refused it
+        return AddressVault.read(key) ?? UserDefaults.standard.string(forKey: key) ?? ""
+    }
+
+    /// The address kept for a workplace, if it can be sent to.
     static func address(of place: String?) -> URL? {
-        address(UserDefaults.standard.string(forKey: Place.key(addressKey, place)) ?? "")
+        address(keptAddress(place))
+    }
+
+    /// A workplace's address kept, in the keychain; let go where it is empty.
+    static func keep(address text: String, for place: String?) {
+        let key = Place.key(addressKey, place)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            AddressVault.delete(key)
+            UserDefaults.standard.removeObject(forKey: key)
+        } else if AddressVault.write(key, trimmed) {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            // a keychain that refuses it (a build signed without one) keeps the sending working
+            UserDefaults.standard.set(trimmed, forKey: key)
+        }
+    }
+
+    /// A deleted workplace's sending let go: off, its day since and its address.
+    static func forget(_ place: String?) {
+        let defaults = UserDefaults.standard
+        defaults.set(false, forKey: Place.key(onKey, place))
+        defaults.removeObject(forKey: Place.key(sinceKey, place))
+        defaults.removeObject(forKey: Place.key(addressKey, place))
+        AddressVault.delete(Place.key(addressKey, place))
+    }
+
+    /// At launch: the addresses 1.10's first builds kept in the app's defaults, which the iPhone's backups hold, moved
+    /// into the keychain; and a workplace that sent before the day since was kept sends since now.
+    static func moveAddresses() {
+        let defaults = UserDefaults.standard
+        let kept = defaults.dictionaryRepresentation()
+        for (key, value) in kept where key == addressKey || key.hasPrefix(addressKey + ".") {
+            guard let text = value as? String else { continue }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || AddressVault.read(key) != nil || AddressVault.write(key, trimmed) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        for (key, value) in kept where key == onKey || key.hasPrefix(onKey + ".") {
+            let since = sinceKey + String(key.dropFirst(onKey.count))
+            if (value as? Bool) == true && defaults.object(forKey: since) == nil {
+                defaults.set(Date().timeIntervalSince1970, forKey: since)
+            }
+        }
+    }
+
+    /// What became of each sending, the last four months'.
+    static func sendings() -> [Sending] {
+        sendings(from: UserDefaults.standard.data(forKey: sendingsKey))
+    }
+
+    /// The same, from what is kept under sendingsKey, as a view watching it has it.
+    static func sendings(from data: Data?) -> [Sending] {
+        guard let data, !data.isEmpty else { return [] }
+        return (try? JSONDecoder().decode([Sending].self, from: data)) ?? []
+    }
+
+    private static func record(_ sending: Sending) {
+        if let data = try? JSONEncoder().encode(keeping(sending, in: sendings(), now: Date())) {
+            UserDefaults.standard.set(data, forKey: sendingsKey)
+        }
     }
 
     /// A shift just started or ended here, sent if its workplace sends: its time, the workplace's name and where the
-    /// iPhone is. Nothing waits for it.
+    /// iPhone is; kept as on its way, then as its answer left it. Nothing waits for it.
     @MainActor
     static func send(_ shift: Shift, _ store: ShiftStore) {
         let place = store.settings.workplace(of: shift)?.id
@@ -29,12 +121,17 @@ extension Webhook {
         let event: Event = shift.end == nil ? .start : .end
         let at = shift.end ?? shift.start
         let workplace = store.settings.place(place).name
+        let sending = Sending(shift: shift.id, event: event.rawValue, at: at, sent: Date(), ok: nil)
+        record(sending)
         let errand = Errand()
         Task { @MainActor in
             let fix = await Locator.shared.fix()
             let sent = body(event, at: at, offsetMinutes: offsetMinutes(at: at), shiftID: shift.id, workplace: workplace,
                             location: fix)
             let answer = await post(sent, to: url)
+            var answered = sending
+            answered.ok = answer.ok
+            record(answered)
             await tell(event, answer, shift: shift.id)
             errand.end()
         }
@@ -98,6 +195,41 @@ extension Webhook {
         }
         try? await UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "shifty.webhook." + event.rawValue + "." + shift, content: content, trigger: nil))
+    }
+}
+
+/// The addresses in the iPhone's keychain: this iPhone's alone, out of its backups and off any other iPhone, and readable
+/// from the first unlock after a restart on, as a sending may come with the iPhone locked.
+private enum AddressVault {
+    private static let service = "com.perezari.shifty.webhook"
+
+    static func read(_ account: String) -> String? {
+        var query = item(account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Whether it was kept.
+    @discardableResult
+    static func write(_ account: String, _ value: String) -> Bool {
+        let data = Data(value.utf8)
+        let status = SecItemUpdate(item(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        var new = item(account)
+        new[kSecValueData as String] = data
+        new[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func delete(_ account: String) {
+        SecItemDelete(item(account) as CFDictionary)
+    }
+
+    private static func item(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 }
 

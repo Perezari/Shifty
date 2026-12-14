@@ -361,19 +361,23 @@ shift to the employer's attendance system once, in the app): each shift started 
 Siri, a widget, the Live Activity or a place's notification, is POSTed as JSON to an address the user pastes, with its
 time, the workplace's name and where the iPhone was, where the location is allowed, and the server's answer comes as
 a notification; a "test" from the page checks the address and reports nothing (Core/Webhook.swift,
-Live/WebhookSend.swift). The address is kept only on the iPhone. The location's purpose strings say so too. The name,
-the description, the keywords and the screenshots carry over from 1.9.
+Live/WebhookSend.swift). The address is kept only on the iPhone, in its keychain (out of the iPhone's backups), and
+its page shows only its host; each day's detail shows whether the shift's start and end were taken, or were never sent
+(added or changed by hand). The location's purpose strings say so too. Also: while a shift runs, its day's hours not
+yet worked no longer count as missing (Calc.settled). The name, the description, the keywords and the screenshots
+carry over from 1.9.
 
 **What's New in This Version** (what was built after 1.9's build, d2da429):
 
 ```
-• שליחה לשרת: בהגדרות של מקום העבודה אפשר לקבוע כתובת, ומר משמרת ישלח אליה כל התחלה וסיום של משמרת, עם השעה והמיקום. כך אפשר, למשל, לדווח גם למערכת הנוכחות של המעסיק דרך שרת משלך. תשובת השרת מגיעה בהתראה.
+• שליחה לשרת: בהגדרות של מקום העבודה אפשר לקבוע כתובת, ומר משמרת ישלח אליה כל התחלה וסיום של משמרת, עם השעה והמיקום. כך אפשר, למשל, לדווח גם למערכת הנוכחות של המעסיק דרך שרת משלך. תשובת השרת מגיעה בהתראה, ובפירוט של כל יום רואים אם הכניסה והיציאה דווחו. הכתובת נשמרת מוצפנת, רק באייפון.
+• בזמן שמשמרת פתוחה, השעות שעוד לא עבדת היום לא נספרות כחוסר.
 ```
 
 **App Review notes** (1.6's, with the sending to a server):
 
 ```
-1. This version adds an optional sending to a server, in Settings › a workplace › שליחה לשרת (Sending to a server). It is off until the user turns it on and pastes an HTTPS address of their own, for example a small server of theirs that reports the hours to their employer's attendance system. Each shift then started or ended in the app is POSTed to that address as JSON, with its time, the workplace's name and, where the user allowed the location, where the iPhone was; the server's answer comes back as a notification. The developer runs no server and receives nothing. To try it, turn it on, paste https://postman-echo.com/post (or https://httpbin.org/post) and tap "בדיקת חיבור" (Test connection): the alert says "החיבור תקין" (The connection works). How the rest of the app works is as before; it is free in full, with no in-app purchase. The app has no account, login or user-generated content.
+1. This version adds an optional sending to a server, in Settings › a workplace › שליחה לשרת (Sending to a server). It is off until the user turns it on and pastes an HTTPS address of their own, for example a small server of theirs that reports the hours to their employer's attendance system. Each shift then started or ended in the app is POSTed to that address as JSON, with its time, the workplace's name and, where the user allowed the location, where the iPhone was; the server's answer comes back as a notification, and each day's detail (Calendar › a day) shows whether the start and end were taken. The address is kept in the iPhone's keychain, and the page shows only its host. The developer runs no server and receives nothing. To try it, turn it on, paste https://postman-echo.com/post (or https://httpbin.org/post) and tap "בדיקת חיבור" (Test connection): the alert says "החיבור תקין" (The connection works). How the rest of the app works is as before; it is free in full, with no in-app purchase. The app has no account, login or user-generated content.
 
 2. Purpose and audience: מר משמרת is a Hebrew app for hourly and shift workers in Israel, at any employer; it is not a business's internal app. It records the hours worked and shows the wage they earn. A shift is started and ended with a tap, and the app computes the regular hours, overtime at 125% and 150%, Shabbat and holiday hours, night hours and travel, as Israeli payslips do, and adds them up by pay period. Workers see what they have earned before the payslip comes, and check the payslip against it.
 

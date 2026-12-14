@@ -55,13 +55,21 @@ extension Calc {
             }
             days[key] = day
         }
-        let missing = shortfall(shifts, s, range: range, asOf: now)
+        let missing = shortfall(settled(shifts), s, range: range, asOf: now)
         for key in missing.byDay.keys {
             days[key]?.short = true
         }
         return PeriodSummary(range: range, shifts: list, breakdowns: breakdowns,
                              totals: periodTotals(shifts, s, range: range, asOf: now), shortfall: missing, days: days,
                              holidayPays: holidayPays(shifts, s, range: range, asOf: now))
+    }
+
+    /// The shifts without the day of a shift still running, all of that day's: its hours are still coming, so it is
+    /// not short yet. For the hours missing that the Shifts, Calendar and Now screens show; `shortfall` itself stays
+    /// the web app's, which counts it.
+    static func settled(_ shifts: [Shift]) -> [Shift] {
+        let running = Set(shifts.lazy.filter { $0.end == nil && $0.type == .work && !$0.deleted }.map { LocalTime.dayKey($0.start) })
+        return running.isEmpty ? shifts : shifts.filter { !running.contains(LocalTime.dayKey($0.start)) }
     }
 
     /// The calendar's days for a period: whole weeks from the Sunday before its first day to the Shabbat

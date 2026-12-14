@@ -326,6 +326,8 @@ struct DayDetail: View {
     @Environment(ShiftStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.lifter) private var lifter
+    /// What became of each sending to a server, watched: an answer that comes with the day open shows at once.
+    @AppStorage(Webhook.sendingsKey) private var sendingsData = Data()
     /// The day shown, in days from `date`.
     @State private var page: Int? = 0
     @State private var adding = false
@@ -350,15 +352,16 @@ struct DayDetail: View {
         let before = Calc.workedBefore(all, settings, asOf: Date().ms)
         // each day's shifts, once for all the pages
         let byDay = Dictionary(grouping: all) { LocalTime.dayKey($0.start) }
-        // the stays at work by the location, this iPhone's
+        // the stays at work by the location, and what became of each sending to a server, this iPhone's
         let stays = Stays.of(Place.crossings())
+        let sendings = Webhook.sendings(from: sendingsData)
         NavigationStack {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(-Self.reach...Self.reach, id: \.self) { offset in
                         let day = LocalTime.addingDays(offset, to: LocalTime.startOfDay(date))
                         dayPage(day, (byDay[LocalTime.dayKey(day)] ?? []).sorted { $0.start < $1.start }, settings, sick, before, all,
-                                Stays.day(LocalTime.dayKey(day), stays))
+                                Stays.day(LocalTime.dayKey(day), stays), sendings)
                             .containerRelativeFrame(.horizontal)
                             .id(offset)
                     }
@@ -435,13 +438,16 @@ struct DayDetail: View {
         .presentationDetents([.medium, .large])
     }
 
-    /// A day's page: its shifts or day off, each opening, and lifted by a long press with its menu; when the iPhone
-    /// arrived at work and left by the location; and adding to it.
+    /// A day's page: its shifts or day off, each opening, and lifted by a long press with its menu; whether each was
+    /// reported where its workplace sends to a server; when the iPhone arrived at work and left by the location; and
+    /// adding to it.
     private func dayPage(_ day: Date, _ shifts: [Shift], _ settings: Settings, _ sick: Set<String>,
-                         _ before: [String: WorkedBefore], _ all: [Shift], _ stays: [Stay]) -> some View {
+                         _ before: [String: WorkedBefore], _ all: [Shift], _ stays: [Stay],
+                         _ sendings: [Webhook.Sending]) -> some View {
         let hasDayOff = shifts.contains { $0.isDayOff }
         let hasWork = shifts.contains { $0.type == .work }
         let holidayPays = Calc.holidayPays(all, settings, range: Calc.dayRange(day), asOf: Date().ms)
+        let sent = Self.sent(shifts, sendings, settings)
         return ScrollView {
             VStack(spacing: 10) {
                 if shifts.isEmpty && holidayPays.isEmpty {
@@ -466,6 +472,9 @@ struct DayDetail: View {
                     HolidayPayRow(day: pay, currency: settings.currency,
                                   place: settings.workplaces.isEmpty ? nil : settings.place(pay.place.isEmpty ? nil : pay.place).name,
                                   showsDate: false)
+                }
+                ForEach(sent) { shift in
+                    SentRow(marks: shift.marks)
                 }
                 ForEach(Array(stays.enumerated()), id: \.offset) { _, stay in
                     StayRow(stay: stay, place: settings.workplaces.isEmpty ? nil : settings.place(stay.place).name,
@@ -532,6 +541,15 @@ struct DayDetail: View {
         return Shift(id: "stay", start: arrived, end: left, workplaceId: stay.place)
     }
 
+    /// The day's shifts whose sending to a server left something to show (Webhook.marks).
+    private static func sent(_ shifts: [Shift], _ sendings: [Webhook.Sending], _ settings: Settings) -> [SentShift] {
+        let now = Date()
+        return shifts.compactMap { shift in
+            Webhook.marks(shift, sendings, since: Webhook.since(settings.workplace(of: shift)?.id), now: now)
+                .map { SentShift(id: shift.id, marks: $0) }
+        }
+    }
+
     /// The day before (-1) or after (1), sliding in.
     private func step(_ by: Int) {
         let next = min(Self.reach, max(-Self.reach, (page ?? 0) + by))
@@ -558,6 +576,63 @@ struct DayDetail: View {
     private func addDayOff(_ type: ShiftType, on day: Date) {
         store.addDayOff(day, type: type)
         dismiss()
+    }
+}
+
+/// A shift and what its sending to a server left.
+private struct SentShift: Identifiable {
+    let id: String
+    let marks: Webhook.Marks
+}
+
+/// Whether a shift's start and end reached its workplace's server (Webhook.marks): at a glance a check where both were
+/// taken, a warning where one was not, or never sent, so that the day to fix where it reports stands out.
+private struct SentRow: View {
+    let marks: Webhook.Marks
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("שליחה לשרת")
+                    .font(.body.weight(.semibold))
+                line
+                    .font(.footnote)
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 0)
+        }
+        .card(padding: 14)
+    }
+
+    private var symbol: String {
+        marks.missed ? "exclamationmark.triangle.fill" : marks.taken ? "checkmark.circle.fill" : "paperplane.fill"
+    }
+
+    private var tint: AnyShapeStyle {
+        marks.missed ? AnyShapeStyle(Color.orange) : marks.taken ? AnyShapeStyle(Color.green) : AnyShapeStyle(.tint)
+    }
+
+    /// "כניסה 08:03 · יציאה 17:10 לא דווחה": each as it was sent, what was not taken or never sent in orange.
+    private var line: Text {
+        let start = part("כניסה", marks.start)
+        guard let end = marks.end else { return start }
+        return start + Text(verbatim: " · ").foregroundStyle(.secondary) + part("יציאה", end)
+    }
+
+    private func part(_ name: String, _ mark: Webhook.Mark) -> Text {
+        switch mark {
+        case .taken(let at):
+            return Text(name + " " + Format.clock(at)).foregroundStyle(.secondary)
+        case .waiting(let at):
+            return Text(name + " " + Format.clock(at) + " נשלחת").foregroundStyle(.secondary)
+        case .refused(let at):
+            return Text(name + " " + Format.clock(at) + " לא דווחה").foregroundStyle(.orange)
+        case .unsent:
+            return Text(name + " לא נשלחה").foregroundStyle(.orange)
+        }
     }
 }
 

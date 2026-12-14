@@ -1,7 +1,8 @@
 import Foundation
 
 // Checks a workplace's sending to a server without the network (Shifty/Core/Webhook.swift): the JSON sent, the server's
-// answer read, the address typed, and the offset of the clock.
+// answer read, the address typed and as its page shows it, the offset of the clock, and what became of each sending
+// as a day's detail shows it.
 // TZ=Asia/Jerusalem webhook-check
 
 var failures = 0
@@ -75,6 +76,60 @@ expect(Webhook.address("https://exa mple.com") == nil, "a space inside")
 let israel = TimeZone(identifier: "Asia/Jerusalem")!
 expect(Webhook.offsetMinutes(at: start, in: israel) == 120, "Israel's winter")
 expect(Webhook.offsetMinutes(at: LocalTime.date(2026, 6, 1, 8), in: israel) == 180, "Israel's summer")
+
+// the address once kept: its host, the rest (and its key) as dots
+expect(Webhook.masked(url) == "abc.supabase.co/•••", "the key out of sight")
+expect(Webhook.masked(" https://example.com\n") == "example.com" && Webhook.masked("https://example.com/") == "example.com",
+       "a bare host as it is")
+expect(Webhook.masked("https://example.com?key=1") == "example.com/•••", "a key with no path hidden too")
+expect(Webhook.masked("https://example.com:8443/hook") == "example.com:8443/•••", "a port kept")
+expect(Webhook.masked("http://example.com/hook") == "" && Webhook.masked("") == "", "nothing where it can't be sent to")
+
+// what became of each sending: Monday 14 December 2026, a shift from 8:03 to 17:10
+let begun = LocalTime.date(2026, 11, 14, 8, 3)
+let ended = LocalTime.date(2026, 11, 14, 17, 10)
+let shift = Shift(id: "s1", start: begun, end: ended)
+let later = LocalTime.date(2026, 11, 14, 20)
+func sending(_ event: String, _ at: Date, ok: Bool?, sent: Date? = nil, shift: String = "s1") -> Webhook.Sending {
+    Webhook.Sending(shift: shift, event: event, at: at, sent: sent ?? at, ok: ok)
+}
+let both = [sending("start", begun, ok: true), sending("end", ended, ok: true)]
+expect(Webhook.marks(shift, both, since: nil, now: later) == Webhook.Marks(start: .taken(begun), end: .taken(ended)),
+       "both taken, with the times sent")
+expect(Webhook.marks(shift, both, since: nil, now: later)?.taken == true && Webhook.marks(shift, both, since: nil, now: later)?.missed == false,
+       "nothing to fix")
+let refused = [sending("start", begun, ok: true), sending("end", ended, ok: false)]
+expect(Webhook.marks(shift, refused, since: nil, now: later) == Webhook.Marks(start: .taken(begun), end: .refused(ended))
+       && Webhook.marks(shift, refused, since: nil, now: later)?.missed == true, "the end not taken: the day to fix")
+expect(Webhook.marks(shift, [sending("start", begun, ok: true)], since: nil, now: later)
+       == Webhook.Marks(start: .taken(begun), end: .unsent), "ended by hand: the end never sent")
+expect(Webhook.marks(shift, [], since: nil, now: later) == nil, "nothing where it sends nothing")
+expect(Webhook.marks(shift, [], since: LocalTime.date(2026, 11, 1), now: later) == Webhook.Marks(start: .unsent, end: .unsent),
+       "added by hand where it sends: neither sent")
+expect(Webhook.marks(shift, [], since: LocalTime.date(2026, 11, 14, 9), now: later) == nil, "begun before it sent: nothing")
+expect(Webhook.marks(shift, [sending("start", begun, ok: true, shift: "other")], since: nil, now: later) == nil, "another's alone")
+let running = Shift(id: "s1", start: begun)
+expect(Webhook.marks(running, [sending("start", begun, ok: true)], since: nil, now: later) == Webhook.Marks(start: .taken(begun), end: nil)
+       && Webhook.marks(running, [sending("start", begun, ok: true)], since: nil, now: later)?.taken == true, "running: no end yet")
+let onItsWay = [sending("start", begun, ok: nil)]
+expect(Webhook.marks(running, onItsWay, since: nil, now: begun.addingTimeInterval(30))?.start == .waiting(begun), "on its way")
+expect(Webhook.marks(running, onItsWay, since: nil, now: begun.addingTimeInterval(600))?.start == .refused(begun),
+       "no answer in two minutes: cut off")
+var dayOff = Shift(id: "s1", start: begun, end: begun)
+dayOff.type = .vacation
+expect(Webhook.marks(dayOff, both, since: LocalTime.date(2026, 11, 1), now: later) == nil, "a day off sends nothing")
+var deleted = shift
+deleted.deleted = true
+expect(Webhook.marks(deleted, both, since: nil, now: later) == nil, "a deleted one, nothing")
+
+// kept: the shift's last of each event in place of the one before, and the last four months alone
+let retried = Webhook.keeping(sending("end", ended, ok: true, sent: later), in: refused, now: later)
+expect(retried.count == 2 && retried.last?.ok == true && retried.first?.event == "start", "a second end in place of the first")
+let old = sending("start", LocalTime.date(2026, 6, 1, 8), ok: true, shift: "s0")
+let pruned = Webhook.keeping(sending("start", begun, ok: true), in: [old] + refused, now: later)
+expect(pruned.count == 2 && !pruned.contains(old) && pruned.last == sending("start", begun, ok: true), "five months old, let go")
+let data = try? JSONEncoder().encode(both)
+expect(data.flatMap { try? JSONDecoder().decode([Webhook.Sending].self, from: $0) } == both, "kept as JSON and read back")
 
 print(failures == 0 ? "Webhook: all checks passed" : "Webhook: \(failures) checks failed")
 exit(failures == 0 ? 0 : 1)

@@ -20,7 +20,9 @@ struct ShiftyApp: App {
         UNUserNotificationCenter.current().delegate = Notifications.shared
         Place.registerCategories()
         Place.shared.start()
-        // a shift started or ended, by a button anywhere, sent where its workplace sends to a server
+        // a shift started or ended, by a button anywhere, sent where its workplace sends to a server; the addresses in
+        // the keychain, also those 1.10's first builds kept elsewhere
+        Webhook.moveAddresses()
         ShiftStore.shared.onStartOrEnd = { Webhook.send($0, ShiftStore.shared) }
         Opening.shared.arm(firstSetup: Welcome.due(ShiftStore.shared))
     }

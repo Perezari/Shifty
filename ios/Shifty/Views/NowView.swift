@@ -177,7 +177,9 @@ struct NowView: View {
         let days = Calc.week(shifts, settings, around: date, asOf: date.ms)
         let today = LocalTime.startOfDay(date)
         let weekStart = days.first?.date ?? today
-        let weekMissing = Calc.shortfall(shifts, settings, range: TimeRange(start: weekStart, end: today), asOf: date.ms).total
+        // the hours missing, without a running shift's day: it is not short before it ends
+        let settled = Calc.settled(shifts)
+        let weekMissing = Calc.shortfall(settled, settings, range: TimeRange(start: weekStart, end: today), asOf: date.ms).total
         let current = terms(settings, at: date)
         // the overtime held against a month's pay: of the workplaces whose pay month is the period
         let aligned = shifts.filter { settings.monthStartDay(of: settings.workplace(of: $0)?.id) == settings.monthStartDay }
@@ -185,7 +187,7 @@ struct NowView: View {
             WeekCard(days: days, missing: weekMissing, today: date)
             PeriodCard(range: period, totals: Calc.periodTotals(shifts, settings, range: period, asOf: date.ms),
                        projected: Calc.projectedIncome(shifts, settings, range: period, asOf: date.ms),
-                       missing: Calc.shortfall(shifts, settings, range: period, asOf: date.ms).total,
+                       missing: Calc.shortfall(settled, settings, range: period, asOf: date.ms).total,
                        net: Calc.periodNet(shifts, settings, range: period, asOf: date.ms, projected: true),
                        overtime: Calc.monthlyOvertime(aligned, settings, range: period, asOf: date.ms)
                            .map { (hours: $0.hours, target: $0.terms.target(after: $0.hours)) },

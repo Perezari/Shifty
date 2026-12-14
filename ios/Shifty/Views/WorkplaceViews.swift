@@ -86,6 +86,7 @@ struct WorkplacePage: View {
     let placeID: String?
     @Environment(ShiftStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var editing: PayEdit?
     @State private var hoursEdit: HoursEdit?
     @State private var deleting = false
@@ -97,7 +98,12 @@ struct WorkplacePage: View {
     @State private var placeBusy = false
     // the sending to a server, this iPhone's (Live/WebhookSend.swift)
     @AppStorage private var sendOn: Bool
-    @AppStorage private var sendAddress: String
+    /// The address kept, in the keychain: shown as its host alone (Webhook.masked).
+    @State private var sendAddress: String
+    /// An address being typed in place of the one kept, if any.
+    @State private var addressDraft = ""
+    @State private var replacingAddress = false
+    @FocusState private var typingAddress: Bool
     @State private var testing = false
     @State private var testReply: Webhook.Reply?
     @State private var testShown = false
@@ -112,7 +118,7 @@ struct WorkplacePage: View {
         _placeRadius = AppStorage(wrappedValue: 150.0, Place.key(Place.radiusKey, placeID))
         _placeSet = State(initialValue: Place.coordinate(placeID) != nil)
         _sendOn = AppStorage(wrappedValue: false, Place.key(Webhook.onKey, placeID))
-        _sendAddress = AppStorage(wrappedValue: "", Place.key(Webhook.addressKey, placeID))
+        _sendAddress = State(initialValue: Webhook.keptAddress(placeID))
     }
 
     var body: some View {
@@ -414,16 +420,7 @@ struct WorkplacePage: View {
                         .settingsRow()
                     if sendOn {
                         Divider()
-                        // an address reads left to right
-                        TextField("https://", text: $sendAddress)
-                            .keyboardType(.URL)
-                            .textContentType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.done)
-                            .foregroundStyle(.secondary)
-                            .environment(\.layoutDirection, .leftToRight)
-                            .settingsRow()
+                        addressRow
                         Divider()
                         Button(action: testSending) {
                             HStack {
@@ -436,7 +433,7 @@ struct WorkplacePage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(testing || Webhook.address(sendAddress) == nil)
+                        .disabled(testing || sendingTo == nil)
                     }
                 }
 
@@ -507,11 +504,20 @@ struct WorkplacePage: View {
             if on { Place.shared.askAlways() }
             Place.shared.start()
         }
-        // the sending's answers come as notifications, and the location goes with it also with the app closed
+        // the sending's answers come as notifications, and the location goes with it also with the app closed; a shift
+        // begun from now on that sent nothing shows as not sent in its day's detail
         .onChange(of: sendOn) { _, on in
+            Webhook.turned(on, placeID)
             guard on else { return }
             Place.shared.askAlways()
             Task { _ = await Alerts.allowed() }
+        }
+        // the address typed, kept once the typing is done, or the app is left for another
+        .onChange(of: typingAddress) { _, typing in
+            if !typing { keepAddress() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { keepAddress() }
         }
         .onChange(of: placeRadius) { _, _ in
             Place.shared.start()
@@ -883,8 +889,7 @@ struct WorkplacePage: View {
         if store.nextWorkplace == nil { store.chooseNextWorkplace(nil) }
         UserDefaults.standard.set(false, forKey: Place.key(Place.enabledKey, placeID))
         // its sending too, and its address, which may hold a key
-        UserDefaults.standard.set(false, forKey: Place.key(Webhook.onKey, placeID))
-        UserDefaults.standard.removeObject(forKey: Place.key(Webhook.addressKey, placeID))
+        Webhook.forget(placeID)
         Place.shared.start()
         dismiss()
     }
@@ -922,21 +927,82 @@ struct WorkplacePage: View {
         guard sendOn else {
             return "מר משמרת ישלח לכתובת שתקבע את השעה של כל התחלה וסיום של משמרת כאן, ואת המיקום אם הוא מאופשר, למשל לשרת שמדווח למערכת הנוכחות של המעסיק. הכתובת נשמרת רק באייפון הזה."
         }
-        if Webhook.address(sendAddress) == nil {
-            return sendAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "הדבק את כתובת השרת."
-                : "הכתובת צריכה להתחיל ב-https://."
-        }
-        var note = "כל התחלה וסיום של משמרת כאן נשלחים לכתובת, ותשובת השרת מגיעה בהתראה. משמרת שנוספת או משתנה ביד לא נשלחת."
+        let typed = addressDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty && Webhook.address(typed) == nil { return "הכתובת צריכה להתחיל ב-https://." }
+        if sendingTo == nil { return "הדבק את כתובת השרת." }
+        var note = "כל התחלה וסיום של משמרת כאן נשלחים לכתובת, ותשובת השרת מגיעה בהתראה. בפירוט של כל יום רואים אם דווח. משמרת שנוספת או משתנה ביד לא נשלחת."
         if !Place.shared.always {
             note += " כדי לצרף מיקום גם כשהאפליקציה סגורה, צריך לאפשר מיקום תמיד: בהגדרות האייפון, מר משמרת, מיקום."
         }
         return note
     }
 
+    /// The address: once kept, its host alone beside a lock, and a button to put another in its place; else the field
+    /// to paste it in, which reads left to right.
+    @ViewBuilder
+    private var addressRow: some View {
+        if !replacingAddress && Webhook.address(sendAddress) != nil {
+            HStack(spacing: 10) {
+                Image(systemName: "lock.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text(verbatim: Webhook.masked(sendAddress))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Button("החלפה") {
+                    addressDraft = ""
+                    replacingAddress = true
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+            }
+            .settingsRow()
+        } else {
+            TextField("https://", text: $addressDraft)
+                .focused($typingAddress)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit(keepAddress)
+                .foregroundStyle(.secondary)
+                .environment(\.layoutDirection, .leftToRight)
+                .settingsRow()
+                // in place of the kept one: ready to paste in
+                .task {
+                    if replacingAddress { typingAddress = true }
+                }
+                // the page left, or the sending turned off, while typing
+                .onDisappear(perform: keepAddress)
+        }
+    }
+
+    /// Where a check goes: the address being typed, else the one kept.
+    private var sendingTo: URL? {
+        let typed = addressDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? Webhook.address(sendAddress) : Webhook.address(typed)
+    }
+
+    /// The address typed kept, in place of the one before, where it can be sent to; nothing typed leaves the kept one.
+    private func keepAddress() {
+        let typed = addressDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Webhook.address(typed) != nil {
+            Webhook.keep(address: typed, for: placeID)
+            sendAddress = typed
+            addressDraft = ""
+            replacingAddress = false
+        } else if typed.isEmpty {
+            replacingAddress = false
+        }
+    }
+
     /// The address checked: a "test", which the server reports nowhere, its answer in an alert.
     private func testSending() {
-        guard let url = Webhook.address(sendAddress) else { return }
+        keepAddress()
+        guard let url = sendingTo else { return }
         testing = true
         let workplace = store.settings.place(placeID).name
         Task { @MainActor in

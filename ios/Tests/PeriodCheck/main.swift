@@ -1017,5 +1017,29 @@ func monthChecks() {
 }
 monthChecks()
 
+// a shift still running: its day is not short before it ends (Calc.settled), though `shortfall` alone counts it, as
+// the web app's does. Thursday 5 November at 10:00, an hour from 6:00 and a shift from 8:00; Wednesday 4 of 9:36.
+func runningChecks() {
+    let asOf = LocalTime.date(2026, 10, 5, 10).ms
+    let running = Shift(id: "run", start: LocalTime.date(2026, 10, 5, 8))
+    let list = [running, work(5, 6, 7), work(4, 8, 12)]
+    expect(near(Calc.shortfall(list, s, range: november, asOf: asOf).total, (8.6 - 3) + (9.6 - 4)),
+           "shortfall alone counts the running day")
+    expect(Calc.settled(list).map(\.id) == ["w4-8"], "its day's earlier shift goes with it")
+    let during = Calc.summary(list, s, range: november, asOf: asOf)
+    expect(near(during.shortfall.total, 9.6 - 4), "the period misses only Wednesday's: \(during.shortfall.total)")
+    expect(during.days["2026-10-5"]?.short == false && during.days["2026-10-5"]?.count == 2
+           && during.days["2026-10-4"]?.short == true, "the running day is on the calendar, not red")
+    var ended = running
+    ended.end = LocalTime.date(2026, 10, 5, 12)
+    let after = Calc.summary([ended, work(5, 6, 7), work(4, 8, 12)], s, range: november, asOf: LocalTime.date(2026, 10, 5, 13).ms)
+    expect(after.days["2026-10-5"]?.short == true && near(after.shortfall.total, (8.6 - 5) + (9.6 - 4)), "once it ends, it counts")
+    var deleted = running
+    deleted.deleted = true
+    expect(Calc.settled([deleted, work(5, 6, 7)]).count == 2, "a deleted one runs nothing")
+    expect(Calc.settled([off(5, .vacation), work(5, 6, 7)]).count == 2, "a day off runs nothing")
+}
+runningChecks()
+
 print(failures == 0 ? "Period: all checks passed" : "Period: \(failures) checks failed")
 exit(failures == 0 ? 0 : 1)
