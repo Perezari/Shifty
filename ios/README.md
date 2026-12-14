@@ -44,7 +44,10 @@ does not have: `codemagic.yaml`, at the root of the repository, builds it on Cod
   shift open twelve hours) and the widgets in step with the store after each change. `Place` watches each
   workplace's place (set on its page, this iPhone's alone) and asks on arriving whether to start a shift
   there and on leaving whether to end the one running there, in notifications whose buttons do it, also
-  with the app closed.
+  with the app closed. `WebhookSend` sends each shift started or ended, by any of these or the app's button, to
+  the address a workplace sets on its page ("שליחה לשרת", this iPhone's alone), as JSON with its time, the
+  workplace's name and where the iPhone was, and shows the server's answer in a notification; `Core/Webhook.swift`
+  writes what is sent and reads the answer.
 - `Widget/`: the widget extension (`com.perezari.shifty.widget`), with the app's engine and store to read
   the shifts from the App Group: the shift's widget for the home screen and the lock screen, the Live
   Activity on the Lock Screen and in the Dynamic Island, and the shift's switch for the Control Center

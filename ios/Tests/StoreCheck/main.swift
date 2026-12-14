@@ -189,6 +189,24 @@ MainActor.assumeIsolated {
     expect(lawStore.shift(oneSum.id)?.amount == -50, "and comes back")
     let reread = ShiftStore(folder: third.appendingPathComponent("law"))
     expect(reread.shift(oneSum.id)?.amount == -50 && reread.settings.lawOvertime, "read back from the files")
+
+    // a shift started or ended is told, once it is saved, for the sending to a server; not a start while one runs, a
+    // break, an end with none running, a day off or a shift saved by hand
+    let sending = ShiftStore(folder: third.appendingPathComponent("send"))
+    var told: [String] = []
+    sending.onStartOrEnd = { shift in
+        let saved = sending.shift(shift.id).map { $0.end == shift.end } ?? false
+        told.append((shift.end == nil ? "start " : "end ") + shift.id + (saved ? "" : " unsaved"))
+    }
+    let sent = sending.startShift(at: LocalTime.date(2026, 10, 20, 8, 0))
+    _ = sending.startShift(at: LocalTime.date(2026, 10, 20, 8, 5))
+    sending.startBreak(at: LocalTime.date(2026, 10, 20, 12, 0))
+    sending.endBreak(at: LocalTime.date(2026, 10, 20, 12, 30))
+    _ = sending.endShift(at: LocalTime.date(2026, 10, 20, 17, 0))
+    _ = sending.endShift(at: LocalTime.date(2026, 10, 20, 17, 5))
+    _ = sending.addDayOff(LocalTime.date(2026, 10, 21), type: .vacation)
+    sending.upsert(Shift(id: "shand", start: LocalTime.date(2026, 10, 22, 8, 0), end: LocalTime.date(2026, 10, 22, 16, 0)))
+    expect(told == ["start " + sent.id, "end " + sent.id], "a start and an end told once each, after they are saved")
 }
 
 try? FileManager.default.removeItem(at: folder)

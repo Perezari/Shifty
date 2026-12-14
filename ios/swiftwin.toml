@@ -18,8 +18,8 @@ orientations = ["portrait"]
 CFBundleDevelopmentRegion = "he"
 CFBundleLocalizations = ["he"]
 NSFaceIDUsageDescription = "מר משמרת משתמש ב-Face ID כדי להיפתח כשהנעילה פועלת."
-NSLocationWhenInUseUsageDescription = "מר משמרת שומר את מקום העבודה שלך כדי לשאול על המשמרת כשמגיעים וכשיוצאים."
-NSLocationAlwaysAndWhenInUseUsageDescription = "כדי לשאול אם להתחיל משמרת כשמגיעים לעבודה ואם לסיים כשיוצאים, גם כשהאפליקציה סגורה."
+NSLocationWhenInUseUsageDescription = "מר משמרת שומר את מקום העבודה שלך כדי לשאול על המשמרת כשמגיעים וכשיוצאים, ומצרף את המיקום לכניסה וליציאה שנשלחות לשרת שקבעת."
+NSLocationAlwaysAndWhenInUseUsageDescription = "כדי לשאול אם להתחיל משמרת כשמגיעים לעבודה ואם לסיים כשיוצאים, ולצרף את המיקום לכניסה וליציאה שנשלחות לשרת שקבעת, גם כשהאפליקציה סגורה."
 UIRequiresFullScreen = true
 CADisableMinimumFrameDurationOnPhone = true
 UILaunchScreen = { UIColorName = "Background", UIImageName = "LaunchMister" }

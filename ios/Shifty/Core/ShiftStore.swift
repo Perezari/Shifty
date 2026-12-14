@@ -18,6 +18,9 @@ final class ShiftStore {
     private(set) var addedDayOff: AddedDayOff?
     /// Called after a change made here (not after one applied from the cloud), for the sync to push it.
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Called with a shift started or ended here, once it is saved, for its workplace's sending to a server
+    /// (Live/WebhookSend.swift); not with one added or changed by hand, nor with one from the cloud.
+    @ObservationIgnored var onStartOrEnd: ((Shift) -> Void)?
     @ObservationIgnored private let folder: URL
     /// The workplace chosen for the next shift (nextWorkplace), this device's, as UserDefaults keeps it.
     private(set) var chosenWorkplace: String?
@@ -201,6 +204,7 @@ final class ShiftStore {
         // Shabbat or a holiday marked by itself, where overtime is counted as the law does
         if settings.effective(for: shift).lawOvertime { shift.isHoliday = Calc.isRestDay(date, settings) }
         upsert(shift)
+        onStartOrEnd?(shift)
         return shift
     }
 
@@ -213,6 +217,7 @@ final class ShiftStore {
         }
         shift.end = date
         upsert(shift)
+        onStartOrEnd?(shift)
         return shift
     }
 

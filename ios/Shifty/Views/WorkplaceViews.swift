@@ -95,6 +95,12 @@ struct WorkplacePage: View {
     @AppStorage private var placeRadius: Double
     @State private var placeSet: Bool
     @State private var placeBusy = false
+    // the sending to a server, this iPhone's (Live/WebhookSend.swift)
+    @AppStorage private var sendOn: Bool
+    @AppStorage private var sendAddress: String
+    @State private var testing = false
+    @State private var testReply: Webhook.Reply?
+    @State private var testShown = false
 
     private static let dayNames = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
     /// How far around the workplace counts as there, in meters.
@@ -105,6 +111,8 @@ struct WorkplacePage: View {
         _placeOn = AppStorage(wrappedValue: false, Place.key(Place.enabledKey, placeID))
         _placeRadius = AppStorage(wrappedValue: 150.0, Place.key(Place.radiusKey, placeID))
         _placeSet = State(initialValue: Place.coordinate(placeID) != nil)
+        _sendOn = AppStorage(wrappedValue: false, Place.key(Webhook.onKey, placeID))
+        _sendAddress = AppStorage(wrappedValue: "", Place.key(Webhook.addressKey, placeID))
     }
 
     var body: some View {
@@ -401,6 +409,37 @@ struct WorkplacePage: View {
                     }
                 }
 
+                SettingsSection(title: "שליחה לשרת", note: sendNote) {
+                    Toggle("כשמשמרת מתחילה ומסתיימת", isOn: $sendOn)
+                        .settingsRow()
+                    if sendOn {
+                        Divider()
+                        // an address reads left to right
+                        TextField("https://", text: $sendAddress)
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .foregroundStyle(.secondary)
+                            .environment(\.layoutDirection, .leftToRight)
+                            .settingsRow()
+                        Divider()
+                        Button(action: testSending) {
+                            HStack {
+                                Text("בדיקת חיבור")
+                                    .foregroundStyle(.tint)
+                                Spacer()
+                                if testing { ProgressView() }
+                            }
+                            .settingsRow()
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(testing || Webhook.address(sendAddress) == nil)
+                    }
+                }
+
                 SettingsSection(title: "סיום העבודה", note: "פיצויים, הודעה מוקדמת, פדיון ימי החופשה ודמי הבראה, לפי החוק.") {
                     NavigationLink {
                         TerminationPage(placeID: placeID)
@@ -459,9 +498,20 @@ struct WorkplacePage: View {
         .alert(message ?? "", isPresented: messageShown) {
             Button("אישור", role: .cancel) { message = nil }
         }
+        .alert(testReply?.ok == true ? "החיבור תקין" : "החיבור נכשל", isPresented: $testShown) {
+            Button("אישור", role: .cancel) {}
+        } message: {
+            Text(testReply?.message ?? "השרת קיבל את הבדיקה.")
+        }
         .onChange(of: placeOn) { _, on in
             if on { Place.shared.askAlways() }
             Place.shared.start()
+        }
+        // the sending's answers come as notifications, and the location goes with it also with the app closed
+        .onChange(of: sendOn) { _, on in
+            guard on else { return }
+            Place.shared.askAlways()
+            Task { _ = await Alerts.allowed() }
         }
         .onChange(of: placeRadius) { _, _ in
             Place.shared.start()
@@ -832,6 +882,9 @@ struct WorkplacePage: View {
         store.updateSettings { $0.workplaces.removeAll { $0.id == placeID } }
         if store.nextWorkplace == nil { store.chooseNextWorkplace(nil) }
         UserDefaults.standard.set(false, forKey: Place.key(Place.enabledKey, placeID))
+        // its sending too, and its address, which may hold a key
+        UserDefaults.standard.set(false, forKey: Place.key(Webhook.onKey, placeID))
+        UserDefaults.standard.removeObject(forKey: Place.key(Webhook.addressKey, placeID))
         Place.shared.start()
         dismiss()
     }
@@ -859,6 +912,37 @@ struct WorkplacePage: View {
                 placeSet = Place.coordinate(id) != nil
                 if !found { message = "לא הצלחתי למצוא את המיקום. בדוק שהמיקום מאופשר למר משמרת." }
             }
+        }
+    }
+
+    // MARK: The sending
+
+    /// What the sending does, and what it still needs.
+    private var sendNote: String {
+        guard sendOn else {
+            return "מר משמרת ישלח לכתובת שתקבע את השעה של כל התחלה וסיום של משמרת כאן, ואת המיקום אם הוא מאופשר, למשל לשרת שמדווח למערכת הנוכחות של המעסיק. הכתובת נשמרת רק באייפון הזה."
+        }
+        if Webhook.address(sendAddress) == nil {
+            return sendAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "הדבק את כתובת השרת."
+                : "הכתובת צריכה להתחיל ב-https://."
+        }
+        var note = "כל התחלה וסיום של משמרת כאן נשלחים לכתובת, ותשובת השרת מגיעה בהתראה. משמרת שנוספת או משתנה ביד לא נשלחת."
+        if !Place.shared.always {
+            note += " כדי לצרף מיקום גם כשהאפליקציה סגורה, צריך לאפשר מיקום תמיד: בהגדרות האייפון, מר משמרת, מיקום."
+        }
+        return note
+    }
+
+    /// The address checked: a "test", which the server reports nowhere, its answer in an alert.
+    private func testSending() {
+        guard let url = Webhook.address(sendAddress) else { return }
+        testing = true
+        let workplace = store.settings.place(placeID).name
+        Task { @MainActor in
+            testReply = await Webhook.test(url, workplace: workplace)
+            testing = false
+            testShown = true
         }
     }
 }
