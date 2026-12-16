@@ -48,7 +48,13 @@ does not have: `codemagic.yaml`, at the root of the repository, builds it on Cod
   the address a workplace sets on its page ("שליחה לשרת", this iPhone's alone, in its keychain, shown by its host),
   as JSON with its time, the workplace's name and where the iPhone was, shows the server's answer in a notification,
   and keeps what became of each for the day's detail ("שליחה לשרת": taken, not taken, or never sent);
-  `Core/Webhook.swift` writes what is sent, reads the answer and tells each shift's marks.
+  `Core/Webhook.swift` writes what is sent, reads the answer and tells each shift's marks. Where the server's answer
+  lists the times in and out the employer's attendance system recorded (a card punched at the clock at work),
+  `AttendanceSync` brings the shifts in line with them, on `Core/Attendance.swift`: each answer, the app's opening,
+  arriving and leaving the place, and the server's notifications bring them, and a shift begins, takes the recorded
+  start, ends, or runs again after a break by them, each recorded pair taken once. Where the server sends
+  notifications, the app gives it its push tokens: after arriving, the server starts the shift's Live Activity on the
+  time in (push-to-start) and wakes the app to record the shift with the id `AttendanceSync` gave the arrival.
 - `Widget/`: the widget extension (`com.perezari.shifty.widget`), with the app's engine and store to read
   the shifts from the App Group: the shift's widget for the home screen and the lock screen, the Live
   Activity on the Lock Screen and in the Dynamic Island, and the shift's switch for the Control Center

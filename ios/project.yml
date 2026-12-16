@@ -9,7 +9,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.10"
+    MARKETING_VERSION: "1.11"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
@@ -35,6 +35,8 @@ targets:
         NSFaceIDUsageDescription: מר משמרת משתמש ב-Face ID כדי להיפתח כשהנעילה פועלת.
         # The running shift on the Lock Screen and in the Dynamic Island (Live/LiveShift.swift).
         NSSupportsLiveActivities: true
+        # A workplace's server wakes the app with what the attendance system recorded (Live/AttendanceSync.swift).
+        UIBackgroundModes: [remote-notification]
         # The workplace watched, to ask about the shift on arriving and on leaving (Live/Place.swift), and where the
         # iPhone was, with a start or an end sent to the user's own server (Live/WebhookSend.swift).
         NSLocationWhenInUseUsageDescription: מר משמרת שומר את מקום העבודה שלך כדי לשאול על המשמרת כשמגיעים וכשיוצאים, ומצרף את המיקום לכניסה וליציאה שנשלחות לשרת שקבעת.
@@ -55,12 +57,15 @@ targets:
     # The App Group the widgets and the Live Activity share the shifts through, and iCloud's key-value
     # store for the shifts on the user's other devices (ICloud.swift). The App IDs com.perezari.shifty and
     # com.perezari.shifty.widget have the App Groups capability with the group; the app's also has iCloud
-    # (no CloudKit container).
+    # (no CloudKit container), and Push Notifications, for a workplace's server to start the shift's Live Activity and
+    # wake the app (Live/AttendanceSync.swift): development here, production in the TestFlight build's signature
+    # (scripts/testflight.sh).
     entitlements:
       path: Shifty/Shifty.entitlements
       properties:
         com.apple.security.application-groups: [group.com.perezari.shifty]
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.perezari.shifty

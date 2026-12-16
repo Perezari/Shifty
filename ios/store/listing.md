@@ -43,7 +43,8 @@ the iPhone and in the user's own iCloud; the workplace's place stays on the iPho
 there are no accounts, analytics, ads or servers. Since 1.10 a workplace's sending to a server, off until the
 user turns it on and pastes an address, sends each start and end of a shift, with where the iPhone was, to that
 address: the user's own server, never the developer's or a partner's, so nothing is collected in App Store
-Connect's sense and the answer stays none.
+Connect's sense and the answer stays none. Since 1.11, where that server says it sends notifications, the iPhone's
+push tokens go to it too, and nowhere else.
 
 ## Version 1.0
 
@@ -393,6 +394,52 @@ Permissions, all optional and asked only when a feature needs them: notification
 5. Regional differences: none. The app is offered in Israel only, in Hebrew, and its holidays, overtime rules and tax estimate are Israel's.
 
 6. Regulated industry or third-party material: neither. The app computes the user's own wage from the hours they record; it moves no money and gives no financial advice, and it shows the net pay as an estimate.
+
+7. In-App Purchase: none.
+```
+
+## Version 1.11
+
+The times the attendance system recorded (the user's ask after 1.10's build: a card punched at the clock at work
+showed in the employer's attendance system, and a start in the app reported a second time in). Where a workplace's
+server answers with the times in and out recorded, the app brings its shifts in line with them (Core/Attendance.swift,
+Live/AttendanceSync.swift): each answer, the app's opening (each two minutes at most), arriving at and leaving the
+workplace's place, and a notification from the server bring them; a shift begins, takes the recorded start, ends, or
+runs again after a break by them, each recorded pair taken once (kept three days), never on a day off or beside another
+shift, and a shift deleted in the app stays deleted. Where the server says it sends notifications, the app sends it
+its push tokens (remote notifications, a background mode), and after arriving the server starts the shift's Live
+Activity as soon as the time in is recorded (push-to-start), then wakes the app to record the shift with the same id.
+At such a workplace the arrival's notification no longer asks to start a shift. Each day's detail shows the times as
+recorded and where each came from. The server, the user's own and kept out of this repository, no longer reports a
+start or an end the clock recorded. The name, the description, the keywords and the screenshots carry over from 1.10.
+
+**What's New in This Version** (what was built after 1.10's build, aa46f5f):
+
+```
+• מערכת הנוכחות: שרת שמחזיר את הכניסות והיציאות שנרשמו אצל המעסיק מעדכן לפיהן את המשמרות. החתמת כרטיס בשעון פותחת את המשמרת במר משמרת, יציאה בשעון סוגרת אותה, ויציאה להפסקה וחזרה נרשמות כהפסקה. שום דבר לא נרשם פעמיים.
+• כשמגיעים לעבודה, המשמרת מתחילה לבד ברגע שנרשמת הכניסה ומופיעה במסך הנעילה, גם כשהאפליקציה סגורה.
+• בפירוט של כל יום: השעות כפי שנרשמו במערכת הנוכחות, ומאיפה הגיעה כל אחת, למשל בשעון או בפורטל.
+```
+
+**App Review notes** (1.10's, with the attendance system's times and the server's notifications):
+
+```
+1. This version extends the optional sending to a server (Settings › a workplace › שליחה לשרת, Sending to a server), off until the user turns it on and pastes an HTTPS address of their own, such as a small server of theirs that reports the hours to their employer's attendance system. Each shift started or ended is POSTed to it as JSON (its time, the workplace's name and, if allowed, where the iPhone was), and the answer comes as a notification. New: where the answer lists the times in and out the attendance system recorded (a card punched at work), the shifts follow them, and each day's detail shows them; where that server sends notifications, the app gives it its push tokens, so it can start the shift's Live Activity on the time in and wake the app in the background to record it. The developer runs no server and receives nothing. To try it, paste https://postman-echo.com/post and tap "בדיקת חיבור" (Test connection): "החיבור תקין" (The connection works); an echo lists no times, so no shift changes. Otherwise as before: free in full, no in-app purchase, account, login or user-generated content.
+
+2. Purpose and audience: מר משמרת is a Hebrew app for hourly and shift workers in Israel, at any employer; it is not a business's internal app. It records the hours worked and shows the wage they earn. A shift is started and ended with a tap, and the app computes the regular hours, overtime at 125% and 150%, Shabbat and holiday hours, night hours and travel, as Israeli payslips do, and adds them up by pay period. Workers see what they have earned before the payslip comes, and check the payslip against it.
+
+3. Setup and main features: no account, login or sample files. A first setup asks for the workplace and the wage; it can be skipped. The tabs, right to left:
+- Now (עכשיו): "התחל משמרת" starts a shift; the dial shows the time worked and the pay rising each second; "הפסקה" takes a break; holding "סיום משמרת" until the button fills ends the shift. A long press on start or break, or a tap on end, sets it some minutes earlier or at another time.
+- Shifts (משמרות): the pay period's shifts and totals, and the hours report as a PDF. Tap a shift to edit it, swipe to delete it, long press for its menu; the plus adds a shift, or a day off on a long press.
+- Calendar (לוח): the period's days, each filled by its hours; tap a day for its shifts.
+- Settings (הגדרות): the workplaces (מקומות עבודה), each with its pay, pay period, hours, overtime, vacation, pension, travel, location reminder and sending to a server; then holidays, an income target, the net pay's credit points, the look, notifications, the lock, iCloud and a backup.
+Permissions, all optional and asked only when a feature needs them: notifications (the day's hours done, a break reminder, the period's summary, a server's answer); location, When In Use then Always, for a workplace's reminder (on arriving and on leaving, a notification asks whether to start or end the shift) and, only where the user turned on a workplace's sending, to send where the iPhone was with a start or an end to the user's own server; Face ID for the lock.
+
+4. External services: none of the developer's or a third party's: no server, account, analytics, advertising or AI. Only Apple's: iCloud key-value storage to sync the user's own devices, Live Activities and widgets, App Intents for Siri, the Control Center and the Action button, region monitoring and local notifications; and, where the user sets one, the user's own server: the starts and ends of shifts go to it, and the push tokens where it sends notifications.
+
+5. Regional differences: none. The app is offered in Israel only, in Hebrew, and its holidays, overtime rules and tax estimate are Israel's.
+
+6. Regulated industry or third-party material: neither. The app computes the user's own wage from the hours they record; it moves no money, gives no financial advice and shows the net pay as an estimate.
 
 7. In-App Purchase: none.
 ```

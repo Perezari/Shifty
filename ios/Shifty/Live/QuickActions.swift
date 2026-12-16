@@ -72,7 +72,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         LaunchScreenCache.clearOncePerVersion()
+        // the iPhone's token, for a workplace's server to wake the app with what was recorded (Live/AttendanceSync.swift)
+        application.registerForRemoteNotifications()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Webhook.keepDeviceToken(deviceToken)
+    }
+
+    /// A workplace's server's notification: what the attendance system recorded, brought here in the background.
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        let data = JSONSerialization.isValidJSONObject(userInfo) ? try? JSONSerialization.data(withJSONObject: userInfo) : nil
+        return await Webhook.pushed(data, ShiftStore.shared) ? .newData : .noData
     }
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,

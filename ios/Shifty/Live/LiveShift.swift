@@ -130,8 +130,11 @@ enum LiveShift {
         return style == .dark
     }
 
-    /// Starts the running shift's activity, updates it, or ends it; and ends any of a shift no longer running.
+    /// Starts the running shift's activity, updates it, or ends it; and ends any of a shift no longer running, and a
+    /// second one of the same shift's. One a workplace's server started, before the app heard of its shift, brings the
+    /// shift here first (Webhook.adopt).
     private static func updateActivity(_ store: ShiftStore) async {
+        Webhook.adopt(store)
         let activities = Activity<ShiftActivityAttributes>.activities
         guard let shift = store.active else {
             for activity in activities {
@@ -142,14 +145,15 @@ enum LiveShift {
         let state = Self.state(store, shift)
         // past the goal the activity shows it reached, without a change
         let content = ActivityContent(state: state, staleDate: state.goalAt)
-        if let current = activities.first(where: { $0.attributes.shiftID == shift.id }) {
+        let current = activities.first(where: { $0.attributes.shiftID == shift.id })
+        if let current {
             await current.update(content)
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             let attributes = ShiftActivityAttributes(shiftID: shift.id, start: shift.start,
                                                      workplace: store.settings.effective(for: shift).workplaceName)
             _ = try? Activity.request(attributes: attributes, content: content, pushType: nil)
         }
-        for other in activities where other.attributes.shiftID != shift.id {
+        for other in activities where other.id != current?.id {
             await other.end(nil, dismissalPolicy: .immediate)
         }
     }

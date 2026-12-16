@@ -21,6 +21,9 @@ final class ShiftStore {
     /// Called with a shift started or ended here, once it is saved, for its workplace's sending to a server
     /// (Live/WebhookSend.swift); not with one added or changed by hand, nor with one from the cloud.
     @ObservationIgnored var onStartOrEnd: ((Shift) -> Void)?
+    /// The id given ahead to the next shift at a workplace, if there is one (Live/AttendanceSync.swift: the one its
+    /// server's Live Activity carries, from arriving there), for a shift started here to take it; else a new one.
+    @ObservationIgnored var givenID: ((String?) -> String?)?
     @ObservationIgnored private let folder: URL
     /// The workplace chosen for the next shift (nextWorkplace), this device's, as UserDefaults keeps it.
     private(set) var chosenWorkplace: String?
@@ -199,8 +202,10 @@ final class ShiftStore {
     @discardableResult
     func startShift(at date: Date = ShiftStore.now()) -> Shift {
         if let active { return active }
-        var shift = Shift(id: Self.newID(), start: date)
-        shift.workplaceId = nextWorkplace
+        let place = nextWorkplace
+        let given = givenID?(place).flatMap { id in records.contains { $0.id == id } ? nil : id }
+        var shift = Shift(id: given ?? Self.newID(), start: date)
+        shift.workplaceId = place
         // Shabbat or a holiday marked by itself, where overtime is counted as the law does
         if settings.effective(for: shift).lawOvertime { shift.isHoliday = Calc.isRestDay(date, settings) }
         upsert(shift)

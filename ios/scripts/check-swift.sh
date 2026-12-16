@@ -2,8 +2,8 @@
 # Checks the app's Swift where there is no Xcode (WSL Ubuntu with Swift, from the repository's root):
 # parses every file, type-checks the ones that do not use SwiftUI (Shifty/Core, and Shifty/Opening: the man's
 # openings, whose pictures Tests/OpeningCheck checks) and runs the store's, the cloud mirror's, the pay
-# period's, the location stays' and the sending to a server's checks on Core (Tests/StoreCheck, SyncCheck,
-# PeriodCheck, StaysCheck, WebhookCheck).
+# period's, the location stays', the sending to a server's and the attendance record's checks on Core
+# (Tests/StoreCheck, SyncCheck, PeriodCheck, StaysCheck, WebhookCheck, AttendanceCheck).
 # The app itself compiles only on a Mac (codemagic.yaml); the wage engine's equality with the web app's is
 # check-calc.sh's.
 set -uo pipefail
@@ -12,7 +12,7 @@ mapfile -t files < <(find Shifty Widget -name '*.swift')
 swiftc -parse "${files[@]}" && echo "Parsed: ${#files[@]} files"
 if compgen -G "Shifty/Core/*.swift" > /dev/null; then
   swiftc -typecheck Shifty/Core/*.swift && echo "Type-checked: Core"
-  for check in StoreCheck SyncCheck PeriodCheck StaysCheck WebhookCheck; do
+  for check in StoreCheck SyncCheck PeriodCheck StaysCheck WebhookCheck AttendanceCheck; do
     swiftc Shifty/Core/*.swift "Tests/$check/main.swift" -o "/tmp/shifty-$check" &&
       TZ=Asia/Jerusalem "/tmp/shifty-$check"
   done

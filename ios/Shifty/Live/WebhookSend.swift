@@ -55,6 +55,8 @@ extension Webhook {
     static func keep(address text: String, for place: String?) {
         let key = Place.key(addressKey, place)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // another server, which has told nothing yet (Live/AttendanceSync.swift)
+        if trimmed != keptAddress(place) { unheard(place) }
         if trimmed.isEmpty {
             AddressVault.delete(key)
             UserDefaults.standard.removeObject(forKey: key)
@@ -73,6 +75,7 @@ extension Webhook {
         defaults.removeObject(forKey: Place.key(sinceKey, place))
         defaults.removeObject(forKey: Place.key(addressKey, place))
         AddressVault.delete(Place.key(addressKey, place))
+        unheard(place)
     }
 
     /// At launch: the addresses 1.10's first builds kept in the app's defaults, which the iPhone's backups hold, moved
@@ -113,7 +116,8 @@ extension Webhook {
     }
 
     /// A shift just started or ended here, sent if its workplace sends: its time, the workplace's name and where the
-    /// iPhone is; kept as on its way, then as its answer left it. Nothing waits for it.
+    /// iPhone is (an end with the shift's start); kept as on its way, then as its answer left it, and what was recorded,
+    /// where the server tells it, brought here. Nothing waits for it.
     @MainActor
     static func send(_ shift: Shift, _ store: ShiftStore) {
         let place = store.settings.workplace(of: shift)?.id
@@ -127,28 +131,22 @@ extension Webhook {
         Task { @MainActor in
             let fix = await Locator.shared.fix()
             let sent = body(event, at: at, offsetMinutes: offsetMinutes(at: at), shiftID: shift.id, workplace: workplace,
-                            location: fix)
+                            location: fix, shiftStart: event == .end ? shift.start : nil, push: tokens(for: place))
             let answer = await post(sent, to: url)
             var answered = sending
             answered.ok = answer.ok
             record(answered)
+            heard(answer, place)
+            if let told = answer.attendance { await align(told, place, store) }
             await tell(event, answer, shift: shift.id)
             errand.end()
         }
     }
 
-    /// A check of an address, which reports nothing: sent without the location, its answer shown on the page.
-    @MainActor
-    static func test(_ url: URL, workplace: String) async -> Reply {
-        let now = ShiftStore.now()
-        return await post(body(.test, at: now, offsetMinutes: offsetMinutes(at: now), shiftID: nil, workplace: workplace,
-                               location: nil), to: url)
-    }
-
     private static let session = URLSession(configuration: .ephemeral)
 
     /// The JSON POSTed and its answer read; a server not reached is an answer not taken, in words.
-    private static func post(_ body: Data, to url: URL) async -> Reply {
+    static func post(_ body: Data, to url: URL) async -> Reply {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -233,9 +231,10 @@ private enum AddressVault {
     }
 }
 
-/// Time to finish in the background: a sending started as the app goes to sleep, or with the app woken for a button.
+/// Time to finish in the background: a sending started as the app goes to sleep, or with the app woken for a button,
+/// a place or a notification.
 @MainActor
-private final class Errand {
+final class Errand {
     private var id = UIBackgroundTaskIdentifier.invalid
 
     init() {

@@ -51,8 +51,8 @@ xcodebuild -project Shifty.xcodeproj -scheme Shifty -configuration Release \
 
 # An unsigned archive carries no entitlements, and the export signs the app with those it finds in its
 # signature: sign it here for no one ("-") with them, the extensions first. They all share the App
-# Group; the app alone has iCloud's key-value store (ICloud.swift). The export then signs it again for
-# the App Store.
+# Group; the app alone has iCloud's key-value store (ICloud.swift) and Apple's notifications, which a
+# workplace's server sends (Live/AttendanceSync.swift). The export then signs it again for the App Store.
 app=build/Shifty.xcarchive/Products/Applications/Shifty.app
 
 # The icons as built, for the log: the alternates iOS is told of, and each icon set's looks in the app's
@@ -88,7 +88,8 @@ $1
 EOF
 }
 entitlements "" > build/Extension.entitlements
-entitlements "  <key>com.apple.developer.ubiquity-kvstore-identifier</key><string>$APPLE_DEVELOPMENT_TEAM.com.perezari.shifty</string>" > build/Shifty.entitlements
+entitlements "  <key>com.apple.developer.ubiquity-kvstore-identifier</key><string>$APPLE_DEVELOPMENT_TEAM.com.perezari.shifty</string>
+  <key>aps-environment</key><string>production</string>" > build/Shifty.entitlements
 for extension in "$app"/PlugIns/*.appex; do
   [ -e "$extension" ] || continue
   codesign --force --sign - --entitlements build/Extension.entitlements "$extension"

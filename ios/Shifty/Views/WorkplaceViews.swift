@@ -931,6 +931,9 @@ struct WorkplacePage: View {
         if !typed.isEmpty && Webhook.address(typed) == nil { return "הכתובת צריכה להתחיל ב-https://." }
         if sendingTo == nil { return "הדבק את כתובת השרת." }
         var note = "כל התחלה וסיום של משמרת כאן נשלחים לכתובת, ותשובת השרת מגיעה בהתראה. בפירוט של כל יום רואים אם דווח. משמרת שנוספת או משתנה ביד לא נשלחת."
+        if Webhook.reads(placeID) {
+            note += " השרת מחזיר גם את הכניסות והיציאות שנרשמו, והמשמרות כאן מתעדכנות לפיהן, גם כשמחתימים כרטיס בשעון."
+        }
         if !Place.shared.always {
             note += " כדי לצרף מיקום גם כשהאפליקציה סגורה, צריך לאפשר מיקום תמיד: בהגדרות האייפון, מר משמרת, מיקום."
         }
@@ -999,14 +1002,14 @@ struct WorkplacePage: View {
         }
     }
 
-    /// The address checked: a "test", which the server reports nowhere, its answer in an alert.
+    /// The address checked: a "test", which the server reports nowhere, its answer in an alert; what it tells of the
+    /// attendance system's record brought here (Webhook.check).
     private func testSending() {
         keepAddress()
         guard let url = sendingTo else { return }
         testing = true
-        let workplace = store.settings.place(placeID).name
         Task { @MainActor in
-            testReply = await Webhook.test(url, workplace: workplace)
+            testReply = await Webhook.check(url, place: placeID, store: store)
             testing = false
             testShown = true
         }

@@ -328,6 +328,8 @@ struct DayDetail: View {
     @Environment(\.lifter) private var lifter
     /// What became of each sending to a server, watched: an answer that comes with the day open shows at once.
     @AppStorage(Webhook.sendingsKey) private var sendingsData = Data()
+    /// What the attendance system recorded of each shift, where a workplace's server tells it, watched the same way.
+    @AppStorage(Webhook.clockedKey) private var clockedData = Data()
     /// The day shown, in days from `date`.
     @State private var page: Int? = 0
     @State private var adding = false
@@ -355,13 +357,14 @@ struct DayDetail: View {
         // the stays at work by the location, and what became of each sending to a server, this iPhone's
         let stays = Stays.of(Place.crossings())
         let sendings = Webhook.sendings(from: sendingsData)
+        let clocked = Webhook.clocked(from: clockedData)
         NavigationStack {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(-Self.reach...Self.reach, id: \.self) { offset in
                         let day = LocalTime.addingDays(offset, to: LocalTime.startOfDay(date))
                         dayPage(day, (byDay[LocalTime.dayKey(day)] ?? []).sorted { $0.start < $1.start }, settings, sick, before, all,
-                                Stays.day(LocalTime.dayKey(day), stays), sendings)
+                                Stays.day(LocalTime.dayKey(day), stays), sendings, clocked)
                             .containerRelativeFrame(.horizontal)
                             .id(offset)
                     }
@@ -439,15 +442,15 @@ struct DayDetail: View {
     }
 
     /// A day's page: its shifts or day off, each opening, and lifted by a long press with its menu; whether each was
-    /// reported where its workplace sends to a server; when the iPhone arrived at work and left by the location; and
-    /// adding to it.
+    /// reported where its workplace sends to a server, or how the attendance system recorded it; when the iPhone arrived
+    /// at work and left by the location; and adding to it.
     private func dayPage(_ day: Date, _ shifts: [Shift], _ settings: Settings, _ sick: Set<String>,
                          _ before: [String: WorkedBefore], _ all: [Shift], _ stays: [Stay],
-                         _ sendings: [Webhook.Sending]) -> some View {
+                         _ sendings: [Webhook.Sending], _ clocked: [Attendance.Recorded]) -> some View {
         let hasDayOff = shifts.contains { $0.isDayOff }
         let hasWork = shifts.contains { $0.type == .work }
         let holidayPays = Calc.holidayPays(all, settings, range: Calc.dayRange(day), asOf: Date().ms)
-        let sent = Self.sent(shifts, sendings, settings)
+        let sent = Self.sent(shifts, sendings, clocked, settings)
         return ScrollView {
             VStack(spacing: 10) {
                 if shifts.isEmpty && holidayPays.isEmpty {
@@ -541,11 +544,14 @@ struct DayDetail: View {
         return Shift(id: "stay", start: arrived, end: left, workplaceId: stay.place)
     }
 
-    /// The day's shifts whose sending to a server left something to show (Webhook.marks).
-    private static func sent(_ shifts: [Shift], _ sendings: [Webhook.Sending], _ settings: Settings) -> [SentShift] {
+    /// The day's shifts whose sending to a server, or the attendance system's record, left something to show
+    /// (Webhook.marks).
+    private static func sent(_ shifts: [Shift], _ sendings: [Webhook.Sending], _ clocked: [Attendance.Recorded],
+                             _ settings: Settings) -> [SentShift] {
         let now = Date()
         return shifts.compactMap { shift in
-            Webhook.marks(shift, sendings, since: Webhook.since(settings.workplace(of: shift)?.id), now: now)
+            Webhook.marks(shift, sendings, recorded: clocked.last { $0.shift == shift.id },
+                          since: Webhook.since(settings.workplace(of: shift)?.id), now: now)
                 .map { SentShift(id: shift.id, marks: $0) }
         }
     }
@@ -596,7 +602,7 @@ private struct SentRow: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(tint)
             VStack(alignment: .leading, spacing: 4) {
-                Text("שליחה לשרת")
+                Text(recorded ? "מערכת הנוכחות" : "שליחה לשרת")
                     .font(.body.weight(.semibold))
                 line
                     .font(.footnote)
@@ -607,6 +613,13 @@ private struct SentRow: View {
         .card(padding: 14)
     }
 
+    /// Whether the attendance system's record shows here, in place of what was sent.
+    private var recorded: Bool {
+        if case .recorded = marks.start { return true }
+        if case .recorded? = marks.end { return true }
+        return false
+    }
+
     private var symbol: String {
         marks.missed ? "exclamationmark.triangle.fill" : marks.taken ? "checkmark.circle.fill" : "paperplane.fill"
     }
@@ -615,7 +628,8 @@ private struct SentRow: View {
         marks.missed ? AnyShapeStyle(Color.orange) : marks.taken ? AnyShapeStyle(Color.green) : AnyShapeStyle(.tint)
     }
 
-    /// "כניסה 08:03 · יציאה 17:10 לא דווחה": each as it was sent, what was not taken or never sent in orange.
+    /// "כניסה 08:03 · יציאה 17:10 לא דווחה": each as it was sent, what was not taken or never sent in orange; or as it
+    /// was recorded, "כניסה 07:58 בשעון".
     private var line: Text {
         let start = part("כניסה", marks.start)
         guard let end = marks.end else { return start }
@@ -632,6 +646,8 @@ private struct SentRow: View {
             return Text(name + " " + Format.clock(at) + " לא דווחה").foregroundStyle(.orange)
         case .unsent:
             return Text(name + " לא נשלחה").foregroundStyle(.orange)
+        case .recorded(let at, let by):
+            return Text(name + " " + Format.clock(at) + Attendance.by(by)).foregroundStyle(.secondary)
         }
     }
 }

@@ -190,7 +190,9 @@ final class Place: NSObject, CLLocationManagerDelegate {
     }
 
     /// Arrived at a workplace: the time kept, and whether to start, unless a shift runs; the shift to start is there.
-    /// Back while the shift runs, the question of the leaving goes.
+    /// Back while the shift runs, the question of the leaving goes. Where the workplace's server tells what the
+    /// attendance system recorded, no question: the shift starts at the clock at work, and comes here from it
+    /// (Live/AttendanceSync.swift).
     @MainActor
     static func arrived(at place: String?) async {
         let store = ShiftStore.shared
@@ -201,6 +203,7 @@ final class Place: NSObject, CLLocationManagerDelegate {
             return
         }
         store.chooseNextWorkplace(place)
+        if Webhook.reads(place), await Webhook.arrive(place, store) { return }
         await ask(arriveCategory, title: "הגעת ל" + name(place), body: "להתחיל משמרת עכשיו?")
     }
 
@@ -208,10 +211,12 @@ final class Place: NSObject, CLLocationManagerDelegate {
     static let leftKey = "left"
     static let shiftKey = "shift"
 
-    /// Left a workplace: whether to end the shift running there, if one runs, at the time of leaving.
+    /// Left a workplace: whether to end the shift running there, if one runs, at the time of leaving. Where the
+    /// workplace's server tells what was recorded, a time out at the clock ends the shift first, and nothing is asked.
     @MainActor
     static func left(_ place: String?) async {
         let store = ShiftStore.shared
+        if Webhook.reads(place) { await Webhook.leave(place, store) }
         guard let active = store.active, store.settings.workplace(of: active)?.id == place else { return }
         let now = Date()
         await ask(leaveCategory, title: "יצאת מ" + name(place) + " ב־" + Format.clock(now),

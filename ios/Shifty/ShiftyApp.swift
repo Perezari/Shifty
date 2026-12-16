@@ -24,6 +24,9 @@ struct ShiftyApp: App {
         // the keychain, also those 1.10's first builds kept elsewhere
         Webhook.moveAddresses()
         ShiftStore.shared.onStartOrEnd = { Webhook.send($0, ShiftStore.shared) }
+        // a shift started after arriving at a workplace whose server watches the clock there takes the id its Live
+        // Activity would carry (Live/AttendanceSync.swift)
+        ShiftStore.shared.givenID = { Webhook.givenID(for: $0) }
         Opening.shared.arm(firstSetup: Welcome.due(ShiftStore.shared))
     }
 
@@ -184,12 +187,19 @@ struct RootView: View {
             guard syncs else { return }
             ICloud.start(store)
             LiveShift.refresh(store)
+            // what the attendance system recorded, where a workplace's server tells it
+            Webhook.watchTokens(store)
+            Webhook.sync(store)
         }
         .onChange(of: phase) { _, now in
             // coming back may bring another device's changes; leaving sends this device's at once
             if syncs && now != .inactive { ICloud.syncNow() }
-            // and the Lock Screen's activity is drawn again, in the iPhone's light or dark of now
-            if syncs && now == .active { LiveShift.refresh(store) }
+            // and the Lock Screen's activity is drawn again, in the iPhone's light or dark of now; and what the
+            // attendance system recorded since is brought here
+            if syncs && now == .active {
+                LiveShift.refresh(store)
+                Webhook.sync(store)
+            }
         }
         // each change, here, from iCloud or from a button outside the app, reaches the Lock Screen,
         // the Dynamic Island, the notifications and the widgets

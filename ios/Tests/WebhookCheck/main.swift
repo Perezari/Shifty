@@ -1,8 +1,8 @@
 import Foundation
 
 // Checks a workplace's sending to a server without the network (Shifty/Core/Webhook.swift): the JSON sent, the server's
-// answer read, the address typed and as its page shows it, the offset of the clock, and what became of each sending
-// as a day's detail shows it.
+// answer read (with what the attendance system recorded), the address typed and as its page shows it, the offset of the
+// clock, and what became of each sending, or what was recorded of it, as a day's detail shows it.
 // TZ=Asia/Jerusalem webhook-check
 
 var failures = 0
@@ -34,6 +34,29 @@ expect(checked["event"] as? String == "test", "a check")
 expect(checked["shiftId"] is NSNull && checked["location"] is NSNull, "a check's shift and location are null")
 expect(checked.keys.sorted() == ["at", "event", "location", "shiftId", "utcOffsetMinutes", "workplace"], "every key, always")
 expect(!String(decoding: check, as: UTF8.self).contains("\\/"), "slashes as they are")
+// an end with its shift's start, the tokens and what the Live Activity shows: each only where given
+let ending = json(Webhook.body(.end, at: start, offsetMinutes: 120, shiftID: "smk1", workplace: "המשרד", location: nil,
+                               shiftStart: LocalTime.date(2026, 11, 14, 7, 58),
+                               push: Webhook.Tokens(device: "ab12", start: nil, environment: "production")))
+expect(ending["shiftStart"] as? String == "2026-12-14T05:58:00.000Z", "an end with its shift's start")
+let tokens = ending["push"] as? [String: Any]
+expect(tokens?["device"] as? String == "ab12" && tokens?["start"] == nil && tokens?["environment"] as? String == "production",
+       "the tokens there are")
+expect(ending["activity"] == nil, "what the Live Activity shows, only on arriving")
+let arriving = json(Webhook.body(.arrive, at: start, offsetMinutes: 120, shiftID: "sgiven", workplace: "המשרד", location: nil,
+                                 live: Webhook.Live(goalSeconds: 30_600, goalHours: 8.5, workplace: "המשרד", dark: false,
+                                                    breaks: true)))
+let shown = arriving["activity"] as? [String: Any]
+expect(arriving["event"] as? String == "arrive" && arriving["shiftId"] as? String == "sgiven", "arriving, with the id given ahead")
+expect((shown?["goalSeconds"] as? NSNumber)?.doubleValue == 30_600 && (shown?["goalHours"] as? NSNumber)?.doubleValue == 8.5
+       && shown?["workplace"] as? String == "המשרד" && shown?["dark"] as? Bool == false && shown?["breaks"] as? Bool == true,
+       "what the Live Activity is to show")
+expect(arriving["shiftStart"] == nil && arriving["push"] == nil, "nothing not given")
+let noGoal = json(Webhook.body(.arrive, at: start, offsetMinutes: 120, shiftID: "sgiven", workplace: "המשרד", location: nil,
+                               live: Webhook.Live(goalSeconds: nil, goalHours: 0, workplace: "המשרד", dark: true, breaks: false)))
+expect((noGoal["activity"] as? [String: Any]).map { $0["goalSeconds"] == nil && $0["goalHours"] != nil } == true,
+       "no goal, no key for it")
+expect(Webhook.Event(rawValue: "sync") == .sync && Webhook.Event(rawValue: "leave") == .leave, "asking, and leaving")
 
 // the server's answer
 let taken = Webhook.reply(status: 200, data: Data(#"{"ok":true,"message":"נרשמה כניסה ב־08:03."}"#.utf8))
@@ -54,6 +77,17 @@ expect(Webhook.reply(status: 404, data: Data(#"{"code":"NOT_FOUND","message":"Re
 expect(Webhook.reply(status: 502, data: Data("<html>Bad gateway</html>".utf8))
        == Webhook.Reply(ok: false, message: "השרת ענה בשגיאה 502."), "an error page")
 expect(Webhook.reply(status: 500, data: Data(#"{"ok":true}"#.utf8)).ok == false, "a 5xx is never taken")
+// what the attendance system recorded, and whether the server sends notifications, where it tells them
+let recordedJSON = #"{"ok":true,"message":"","push":true,"attendance":{"asOf":"2026-12-14T06:30:00.000Z","pairs":[{"in":"2026-12-14T05:58:00.000Z","out":null,"inBy":"clock","outBy":null}]}}"#
+let withRecord = Webhook.reply(status: 200, data: Data(recordedJSON.utf8))
+expect(withRecord.ok && withRecord.message == nil && withRecord.push == true, "taken, silently, and it sends notifications")
+expect(withRecord.attendance?.pairs == [Attendance.Pair(start: LocalTime.date(2026, 11, 14, 7, 58), end: nil, startBy: "clock",
+                                                        endBy: nil)], "the record read")
+let unread = Webhook.reply(status: 200, data: Data(#"{"ok":false,"attendance":"x","push":false}"#.utf8))
+expect(!unread.ok && unread.attendance == nil && unread.push == false, "a record of another kind is none")
+expect(Webhook.reply(status: 503, data: Data(recordedJSON.utf8)).attendance != nil, "read also with an answer not taken")
+expect(Webhook.reply(status: 200, data: Data(#"{"ok":true}"#.utf8)) == Webhook.Reply(ok: true, message: nil),
+       "a server that tells neither")
 let long = String(repeating: "א", count: 1000)
 expect(Webhook.reply(status: 200, data: Data("{\"message\":\"\(long)\"}".utf8)).message?.count == 400, "long words cut")
 
@@ -61,6 +95,7 @@ expect(Webhook.reply(status: 200, data: Data("{\"message\":\"\(long)\"}".utf8)).
 expect(Webhook.title(.start, ok: false) == "⚠️ הכניסה לא דווחה" && Webhook.title(.end, ok: false) == "⚠️ היציאה לא דווחה",
        "what was not reported")
 expect(Webhook.title(.end, ok: true) == "שליחה לשרת", "an answer taken")
+expect(Webhook.title(.sync, ok: false) == "⚠️ השרת לא ענה", "asking, not answered")
 
 // the address typed
 let url = "https://abc.supabase.co/functions/v1/punch?key=Zx9-_a"
@@ -121,6 +156,21 @@ expect(Webhook.marks(dayOff, both, since: LocalTime.date(2026, 11, 1), now: late
 var deleted = shift
 deleted.deleted = true
 expect(Webhook.marks(deleted, both, since: nil, now: later) == nil, "a deleted one, nothing")
+
+// what the attendance system recorded goes before what was sent: its times, from where they came
+let clocked = LocalTime.date(2026, 11, 14, 7, 58)
+let record = Attendance.Recorded(shift: "s1", start: clocked, startBy: "clock", end: ended, endBy: "portal", read: later)
+expect(Webhook.marks(shift, refused, recorded: record, since: nil, now: later)
+       == Webhook.Marks(start: .recorded(clocked, "clock"), end: .recorded(ended, "portal")), "as recorded")
+expect(Webhook.marks(shift, refused, recorded: record, since: nil, now: later)?.taken == true
+       && Webhook.marks(shift, refused, recorded: record, since: nil, now: later)?.missed == false, "recorded is taken")
+let halfRecord = Attendance.Recorded(shift: "s1", start: clocked, startBy: "clock", end: nil, endBy: nil, read: later)
+expect(Webhook.marks(shift, refused, recorded: halfRecord, since: nil, now: later)
+       == Webhook.Marks(start: .recorded(clocked, "clock"), end: .refused(ended)), "an end the record lacks, as it was sent")
+expect(Webhook.marks(shift, [], recorded: halfRecord, since: nil, now: later)
+       == Webhook.Marks(start: .recorded(clocked, "clock"), end: .unsent), "recorded where nothing was sent")
+let othersRecord = Attendance.Recorded(shift: "other", start: clocked, startBy: "clock", end: nil, endBy: nil, read: later)
+expect(Webhook.marks(shift, [], recorded: othersRecord, since: nil, now: later) == nil, "another's record is not this one's")
 
 // kept: the shift's last of each event in place of the one before, and the last four months alone
 let retried = Webhook.keeping(sending("end", ended, ok: true, sent: later), in: refused, now: later)
