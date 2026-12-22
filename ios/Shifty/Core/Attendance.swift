@@ -113,6 +113,15 @@ enum Attendance {
         pair.start.map { "in " + ISODate.string($0) } ?? pair.end.map { "out " + ISODate.string($0) } ?? ""
     }
 
+    /// Whether what was told is to be brought here: read no earlier than what was last brought here (`last`, when that
+    /// was read). One read before it and come after it would take back what the newer brought: a time out the newer
+    /// has, or a shift back at work closed again at the time out before. Either time unknown, it is; and a last time
+    /// ahead of now is none, for a server's clock wrong once not to let go all that comes after.
+    static func fresh(_ told: Told, after last: Date?, now: Date) -> Bool {
+        guard let asOf = told.asOf, let last, last <= now.addingTimeInterval(5 * 60) else { return true }
+        return asOf >= last
+    }
+
     /// The work shifts at `place` brought in line with the pairs told. Each pair goes to the shift here it shares the
     /// most hours with, or whose start is within half an hour of its own; one back within three hours of the time out of
     /// a pair of a shift's, to that shift too. The shift takes its first pair's time in, its last one's time out, and

@@ -8,13 +8,14 @@ import UserNotifications
 /// leaving it; and from the notification the server wakes the app with once the clock at work records the time in,
 /// beside the shift's Live Activity it starts with the id given ahead on arriving. Kept on this iPhone, as the sending
 /// is: whether the server tells it and sends notifications, the iPhone's tokens for them, the arriving, what was
-/// recorded of each shift (its day's detail) and the pairs taken.
+/// recorded of each shift (its day's detail), the pairs taken and when what was last brought here was read.
 extension Webhook {
     /// What was recorded of each shift (Attendance.Recorded), this iPhone's.
     static let clockedKey = "webhookClocked"
     private static let readsKey = "webhookReads"
     private static let pushKey = "webhookPush"
     private static let takenKey = "webhookTaken"
+    private static let asOfKey = "webhookAsOf"
     private static let arrivalKey = "webhookArrival"
     private static let deviceTokenKey = "pushDeviceToken"
     private static let startTokenKey = "pushStartToken"
@@ -41,6 +42,7 @@ extension Webhook {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Place.key(readsKey, place))
         defaults.removeObject(forKey: Place.key(pushKey, place))
+        defaults.removeObject(forKey: Place.key(asOfKey, place))
         if let kept = arrival(), kept.place == place { keepArrival(nil) }
     }
 
@@ -278,10 +280,15 @@ extension Webhook {
 
     /// What was recorded at a workplace brought here: its shifts in line with it, saved and synced, with the Live
     /// Activity, the notifications and the widgets; with the app not on screen, a notification of a shift the record
-    /// started or ended.
+    /// started or ended. Not what was read before what was last brought here (Attendance.fresh): of two answers asked
+    /// for close together, the one read first may come last.
     @MainActor
     static func align(_ told: Attendance.Told, _ place: String?, _ store: ShiftStore) async {
         let now = Date()
+        // checked and kept before anything is awaited, for two answers at once to be taken one after the other
+        let defaults = UserDefaults.standard, lastKey = Place.key(asOfKey, place)
+        guard Attendance.fresh(told, after: defaults.object(forKey: lastKey) as? Date, now: now) else { return }
+        if let asOf = told.asOf { defaults.set(asOf, forKey: lastKey) }
         let arrived = arrival().flatMap { $0.place == place ? $0 : nil }
         let outcome = Attendance.reconcile(told, records: store.records, settings: store.settings, place: place, now: now,
                                            given: arrived.map { (id: $0.id, at: $0.at) }, taken: Set(taken().keys),

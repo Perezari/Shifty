@@ -2,7 +2,7 @@ import Foundation
 
 // Checks the shifts brought in line with what the employer's attendance system recorded (Shifty/Core/Attendance.swift):
 // the server's JSON read, a shift begun or ended at the clock at work, a break at the clock, a shift ended here that
-// stays ended, and the pairs never added twice.
+// stays ended, the pairs never added twice, and an answer read before the last one brought here let go.
 // TZ=Asia/Jerusalem attendance-check
 
 var failures = 0
@@ -158,6 +158,15 @@ expect(outcome.shifts.allSatisfy { $0.breaks.isEmpty }, "no break across two shi
 // at another workplace: this one's shifts alone
 outcome = reconcile([pair(at(7, 58), nil)], [Shift(id: "s1", start: at(8, 5))], now: at(8, 10), place: "w2")
 expect(outcome.shifts.isEmpty, "a shift of the own workplace is not the other's, and runs already")
+
+// an answer read before what was last brought here, come after it: let go
+func toldAt(_ asOf: Date?) -> Attendance.Told { Attendance.Told(asOf: asOf, pairs: []) }
+expect(!Attendance.fresh(toldAt(at(15, 30)), after: at(16, 5), now: at(16, 6)), "read before the last: let go")
+expect(Attendance.fresh(toldAt(at(16, 5)), after: at(16, 5), now: at(16, 6)), "read with it: brought again")
+expect(Attendance.fresh(toldAt(at(16, 6)), after: at(16, 5), now: at(16, 6)), "read after it")
+expect(Attendance.fresh(toldAt(at(15, 30)), after: nil, now: at(16, 6)), "the first")
+expect(Attendance.fresh(toldAt(nil), after: at(16, 5), now: at(16, 6)), "a server that does not say when: as before")
+expect(Attendance.fresh(toldAt(at(15, 30)), after: at(16, day: 15), now: at(16, 6)), "a last time ahead of now is none")
 
 // kept: a shift's last record in place of its earlier, four months, three days of keys
 let older = Attendance.Recorded(shift: "s1", start: at(8), startBy: "clock", end: nil, endBy: nil, read: at(9))
