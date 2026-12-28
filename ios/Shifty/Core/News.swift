@@ -19,6 +19,12 @@ enum News {
 
     /// The newest first.
     static let versions: [Version] = [
+        Version(version: "1.12", items: [
+            Item(symbol: "sparkles", title: "מסך מה חדש",
+                 text: "אחרי כל עדכון רואים כאן פעם אחת מה התחדש. אפשר לחזור אליו בהגדרות › מה חדש."),
+            Item(symbol: "clock.arrow.circlepath", title: "מערכת הנוכחות, מדויק יותר",
+                 text: "למי שמחובר לשרת: תשובה ישנה שמגיעה באיחור כבר לא משנה שעות שכבר התעדכנו."),
+        ]),
         Version(version: "1.11", items: [
             Item(symbol: "clock.badge.checkmark", title: "לפי מערכת הנוכחות",
                  text: "למי שמחובר לשרת: החתמת כרטיס בעבודה פותחת את המשמרת כאן, יציאה סוגרת אותה, והפסקה נרשמת לבד."),

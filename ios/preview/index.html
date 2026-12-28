@@ -1717,10 +1717,9 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
     const s = shift();
     const feat = (svg, title, text) => `<div>${svg}<div><b>${title}</b><span>${text}</span></div></div>`;
     return `<div class="wz">${statusBar(s.now)}<div class="wz-body wz-hello"><span class="mini-icon">${appIcon[dark() ? "dark" : "light"]}</span>
-      <h1 class="wz-title">מה חדש במר משמרת</h1><p class="wz-sub">גרסה 1.11</p>
-      <div class="wz-feats">${feat(icon.timer, "לפי מערכת הנוכחות", "למי שמחובר לשרת: החתמת כרטיס בעבודה פותחת את המשמרת כאן, יציאה סוגרת אותה, והפסקה נרשמת לבד.")}
-        ${feat(icon.play, "המשמרת מתחילה לבד", "ברגע שנרשמת הכניסה היא מופיעה במסך הנעילה, גם כשהאפליקציה סגורה.")}
-        ${feat(icon.calendar, "השעות כפי שנרשמו", "בפירוט של כל יום רואים את השעות ממערכת הנוכחות, ומאיפה הגיעה כל אחת.")}</div></div>
+      <h1 class="wz-title">מה חדש במר משמרת</h1><p class="wz-sub">גרסה 1.12</p>
+      <div class="wz-feats">${feat(icon.plus, "מסך מה חדש", "אחרי כל עדכון רואים כאן פעם אחת מה התחדש. אפשר לחזור אליו בהגדרות › מה חדש.")}
+        ${feat(icon.timer, "מערכת הנוכחות, מדויק יותר", "למי שמחובר לשרת: תשובה ישנה שמגיעה באיחור כבר לא משנה שעות שכבר התעדכנו.")}</div></div>
       <div class="wz-foot"><button class="capsule prominent" type="button" data-screen="now">המשך</button></div><div class="home-ind"></div></div>`;
   }
 
