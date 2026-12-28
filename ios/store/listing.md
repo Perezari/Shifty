@@ -443,3 +443,16 @@ Permissions, all optional and asked only when a feature needs them: notification
 
 7. In-App Purchase: none.
 ```
+
+## Version 1.12
+
+What is new in each version, on a screen of its own: by itself once after an update, and in Settings › מה חדש (the
+user's idea of 28 December 2026). And an answer of the attendance system read before the last one brought here is let
+go. The name, the description, the keywords, the screenshots and the App Review notes carry over from 1.11.
+
+**What's New in This Version** (what was built after 1.11's build, d26766a):
+
+```
+• מסך "מה חדש": אחרי כל עדכון רואים פעם אחת מה התחדש, ואפשר לחזור אליו בהגדרות › מה חדש.
+• מערכת הנוכחות: תשובה ישנה שמגיעה באיחור כבר לא משנה שעות שכבר התעדכנו.
+```

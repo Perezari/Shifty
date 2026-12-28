@@ -601,6 +601,7 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
       <div class="seg" role="group" aria-label="מסך">
         <button type="button" id="screen-now" data-screen="now">האפליקציה</button>
         <button type="button" id="screen-welcome" data-screen="welcome">הגדרה ראשונה</button>
+        <button type="button" id="screen-news" data-screen="news">מה חדש</button>
         <button type="button" id="screen-lock" data-screen="lock">מסך נעילה</button>
         <button type="button" id="screen-island" data-screen="island">Dynamic Island</button>
         <button type="button" id="screen-widgets" data-screen="widgets">ווידג'טים</button>
@@ -801,6 +802,18 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
     return { end, net, pay, extra: net - GOAL_H, extraPay: pay - payFor(GOAL_H) };
   }
 
+  const PRO = [
+    ["money", "נטו משוער", "כמה ייכנס לחשבון בסוף התקופה, אחרי מס, ביטוח לאומי ופנסיה."],
+    ["sun", "יתרות חופשה ומחלה", "לפי התלוש האחרון, ומתעדכנות כל חודש."],
+    ["phone", "מסך הנעילה והווידג׳טים", "המשמרת שרצה ב-Live Activity, ב-Dynamic Island ובמסך הבית."],
+    ["mic", "Siri ומרכז הבקרה", "להתחיל ולסיים משמרת, ולשאול כמה הרווחת, בלי לפתוח את Shifty."],
+    ["cloud", "סנכרון ב-iCloud", "אותן משמרות והגדרות בכל מכשיר עם אותו Apple ID."],
+    ["pin", "תזכורת לפי מיקום", "שאלה כשמגיעים לעבודה וכשיוצאים ממנה."],
+  ];
+  const PRO_PRICE = "₪24.90";
+  // the app's icon, from its catalog
+  const iconImage = (file) => `<img src="../Shifty/Assets.xcassets/Icon.imageset/${file}" alt="" style="display:block;width:100%;height:100%">`;
+  const appIcon = { light: iconImage("Icon.png"), dark: iconImage("Icon-dark.png"), tinted: iconImage("Icon.png") };
   // ---- icons, as the SF Symbols the app uses ----
   const icon = {
     timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg>',
@@ -1303,6 +1316,7 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
         <p class="sec-note" style="margin-top:-2px">התאריך העברי לצד הלועזי: בשעון, בלוח ובפירוט של כל יום.</p>
         ${sec("התראות", row("התראות על המשמרת", "פועל"))}
         ${proSec("iCloud", row("גיבוי ב-iCloud", "כבוי"))}
+        <section class="sec"><div class="sec-card glass"><button class="setrow add" type="button" data-screen="news">מה חדש</button></div></section>
       </div></div><div class="home-ind"></div></div>`;
   }
 
@@ -1698,6 +1712,17 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
         <button class="pro-link" type="button" data-step="app">אחר כך</button></div><div class="home-ind"></div></div>`;
   }
 
+  // ---- (proposed) what is new, once after an update (Shifty/Views/WhatsNew.swift) ----
+  function newsScreen() {
+    const s = shift();
+    const feat = (svg, title, text) => `<div>${svg}<div><b>${title}</b><span>${text}</span></div></div>`;
+    return `<div class="wz">${statusBar(s.now)}<div class="wz-body wz-hello"><span class="mini-icon">${appIcon[dark() ? "dark" : "light"]}</span>
+      <h1 class="wz-title">מה חדש במר משמרת</h1><p class="wz-sub">גרסה 1.12</p>
+      <div class="wz-feats">${feat(icon.plus, "מסך מה חדש", "אחרי כל עדכון רואים כאן פעם אחת מה התחדש. אפשר לחזור אליו בהגדרות › מה חדש.")}
+        ${feat(icon.timer, "מערכת הנוכחות, מדויק יותר", "למי שמחובר לשרת: תשובה ישנה שמגיעה באיחור כבר לא משנה שעות שכבר התעדכנו.")}</div></div>
+      <div class="wz-foot"><button class="capsule prominent" type="button" data-screen="now">המשך</button></div><div class="home-ind"></div></div>`;
+  }
+
   // ---- (proposed) the home screen's icon, pressed long: Shifty's quick actions, by the shift's state ----
   function quickScreen() {
     const s = shift(), onBreak = s.running && s.open != null;
@@ -1717,6 +1742,7 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
 
   // ---- the page ----
   const notes = {
+    news: '<span class="tag">מוצע</span>נפתח לבד פעם אחת, בכניסה הראשונה אחרי עדכון לגרסה חדשה, אחרי הפתיחה ואחרי הנעילה. לא מופיע בהתקנה ראשונה. מההגדרות › מה חדש רואים את כל הגרסאות.',
     lock: '<span class="tag built">כמו שבבנייה</span>מסך הנעילה, עם הרקע שמתחלף לכהה יחד עם האייפון. ב-Shifty Pro בלבד; בחינם אין Live Activity.',
     island: '<span class="tag built">כמו שבבנייה</span>השעון ב-Dynamic Island ברוחב שמספיק לשעות, דקות ושניות. ב-Shifty Pro בלבד.',
     widgets: '<span class="tag built">כמו שבבנייה</span>הווידג\'טים למסך הבית. בחינם הם מציעים את Shifty Pro, ולחיצה פותחת אותו באפליקציה.',
@@ -1796,7 +1822,7 @@ body { background: var(--page); color: var(--page-ink); font-family: var(--font-
     const settings = () => state.page != null ? placePage(+state.page) : settingsScreen();
     view.innerHTML = state.screen === "now"
       ? { now: nowScreen, shifts: shiftsScreen, calendar: calendarScreen, settings }[state.tab]()
-      : { lock: lockScreen, island: islandScreen, widgets: widgetsScreen, place: placeScreen, ask: askScreen, icon: iconScreen, welcome: welcomeScreen,
+      : { lock: lockScreen, island: islandScreen, widgets: widgetsScreen, place: placeScreen, ask: askScreen, icon: iconScreen, welcome: welcomeScreen, news: newsScreen,
           quick: quickScreen }[state.screen]();
     if (state.screen === "now" && state.sheet === "pro") view.insertAdjacentHTML("beforeend", proSheet());
     if (state.screen === "now" && state.sheet === "pay") view.insertAdjacentHTML("beforeend", paySheet());

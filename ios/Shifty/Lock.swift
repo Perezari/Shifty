@@ -32,6 +32,19 @@ enum AppLock {
     }
 }
 
+extension EnvironmentValues {
+    /// The app is locked, set by LockGate for what is under it.
+    var appLocked: Bool {
+        get { self[AppLockedKey.self] }
+        set { self[AppLockedKey.self] = newValue }
+    }
+}
+
+/// appLocked's key, written out as glassCards' is (Theme.swift).
+private struct AppLockedKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
 /// Covers the app while it is locked and, with the lock on, while it is away, so that the app switcher
 /// shows no hours or wages; asks for Face ID when it comes back locked.
 struct LockGate: ViewModifier {
@@ -43,6 +56,7 @@ struct LockGate: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.appLocked, enabled && locked)
             .overlay {
                 if enabled && (locked || phase != .active) {
                     LockScreen(locked: locked, unlock: unlock)

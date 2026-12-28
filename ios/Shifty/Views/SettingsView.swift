@@ -136,6 +136,8 @@ struct SettingsView: View {
                 }
 
                 SettingsSection(title: nil) {
+                    WhatsNewRow()
+                    Divider()
                     Link(destination: AppInfo.support) { actionRow("תמיכה ושאלות נפוצות") }
                     Divider()
                     Link(destination: AppInfo.feedback) { actionRow("שליחת משוב") }

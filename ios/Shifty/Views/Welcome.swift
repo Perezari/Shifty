@@ -93,9 +93,9 @@ struct Welcome: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 22) {
-                feature("timer", "משמרת בלחיצה", "התחלה, הפסקה וסיום, והשכר עולה תוך כדי.")
-                feature("calendar", "כל החודש במבט", "שעות נוספות, חוסר מול התקן, חגים וימי חופש.")
-                feature("banknote", "כמה ייכנס", "צפי לסוף התקופה, ונטו משוער אחרי מס.")
+                FeatureRow(symbol: "timer", title: "משמרת בלחיצה", text: "התחלה, הפסקה וסיום, והשכר עולה תוך כדי.")
+                FeatureRow(symbol: "calendar", title: "כל החודש במבט", text: "שעות נוספות, חוסר מול התקן, חגים וימי חופש.")
+                FeatureRow(symbol: "banknote", title: "כמה ייכנס", text: "צפי לסוף התקופה, ונטו משוער אחרי מס.")
             }
             .padding(.top, 26)
             .padding(.horizontal, 8)
@@ -379,22 +379,6 @@ struct Welcome: View {
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 4)
-    }
-
-    private func feature(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol)
-                .font(.title)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.headline)
-                Text(text)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 
     /// A day's hours, or the regular day's, on the wheel; a day's own can be taken off.
