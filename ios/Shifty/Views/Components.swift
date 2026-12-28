@@ -521,6 +521,29 @@ extension View {
     }
 }
 
+/// Something the app does, or something new in it: its symbol, its name and a line on it (Welcome, WhatsNew).
+struct FeatureRow: View {
+    let symbol: String
+    let title: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: symbol)
+                .font(.title)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 /// Hours and minutes on the wheel, in 24-hour time (app.js openTimeWheel): a length of time, as a day's
 /// standard hours, or a time of day, as the night's start. Saved as decimal hours (9.1 is 9:06).
 struct HoursSheet: View {

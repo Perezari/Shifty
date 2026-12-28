@@ -27,7 +27,9 @@ struct ShiftyApp: App {
         // a shift started after arriving at a workplace whose server watches the clock there takes the id its Live
         // Activity would carry (Live/AttendanceSync.swift)
         ShiftStore.shared.givenID = { Webhook.givenID(for: $0) }
-        Opening.shared.arm(firstSetup: Welcome.due(ShiftStore.shared))
+        let firstSetup = Welcome.due(ShiftStore.shared)
+        Opening.shared.arm(firstSetup: firstSetup)
+        SeenNews.arm(firstSetup: firstSetup)
     }
 
     var body: some Scene {
@@ -165,6 +167,8 @@ struct RootView: View {
             UserDefaults.standard.set(true, forKey: Welcome.doneKey)
             welcoming = false
         }
+        // what is new, by itself once after an update (WhatsNew.swift)
+        .modifier(NewsGate(held: welcoming || QuickActions.shared.adding != nil))
         .environment(\.glassCards, glassCards)
         .overlay(alignment: .top) {
             if measuring {

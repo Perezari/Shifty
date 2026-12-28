@@ -115,10 +115,10 @@ private struct Surface<S: Shape>: ViewModifier {
 #if DEBUG
 /// The screens the build photographs in the simulator (ios/scripts/screenshots.sh): `-screenshot shifts`.
 /// They show made-up shifts (Demo.swift). `now` is a shift running, `idle` none, `editor` a new shift, `menu` a shift
-/// lifted by a long press with its menu, `day` the sheet of the last day worked on the calendar, and `report` the
-/// hours report's sheet, to see its page.
+/// lifted by a long press with its menu, `day` the sheet of the last day worked on the calendar, `report` the
+/// hours report's sheet, to see its page, and `news` what is new in this version.
 enum Screenshot: String {
-    case now, idle, editor, shifts, menu, calendar, day, settings, report
+    case now, idle, editor, shifts, menu, calendar, day, settings, report, news
 
     static let current: Screenshot? = {
         let arguments = ProcessInfo.processInfo.arguments
@@ -128,7 +128,7 @@ enum Screenshot: String {
 
     var tab: AppTab {
         switch self {
-        case .now, .idle, .editor: .now
+        case .now, .idle, .editor, .news: .now
         case .shifts, .menu, .report: .shifts
         case .calendar, .day: .calendar
         case .settings: .settings

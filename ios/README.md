@@ -24,7 +24,9 @@ does not have: `codemagic.yaml`, at the root of the repository, builds it on Cod
   `ShiftType.dayOffColor`, a past day of work with nothing recorded in a dashed frame; under it `PeriodCards`, how the
   period comes to its sum, its hours by week and its days off; and a day's sheet, `DayDetail`, to add a shift or a day off), `SettingsView` (the user's own
   settings: the holidays, the income goal, the credit points, the look, the notifications, the lock, iCloud,
-  and the backup to a file and back), `UndoStrip` (a deletion offered back for six seconds at the bottom of
+  the backup to a file and back, and what is new), `WhatsNew` (what is new in each version, on `Core/News.swift`: by
+  itself once after an update, after the opening and the lock, and from Settings › מה חדש; never to an app just
+  installed, and not again in a newer build of the same version), `UndoStrip` (a deletion offered back for six seconds at the bottom of
   the Shifts list, the calendar and a day's sheet), `RecentlyDeleted` (Settings › נמחקו לאחרונה: the shifts
   deleted in the last 30 days, brought back from their tombstones), `WorkplaceViews` (the workplaces in the settings, each on its page
   with what its employer sets: its pay from each date, its pay month (the own one's is the app's pay
@@ -193,6 +195,9 @@ in `~/.circleci-token`, the project in `scripts/circleci.json`). Such a build is
   description and the App Review notes when the version's section has them) and submits it; the rest of
   the page carries over from the version before. Started without `SUBMIT=yes` it only looks and says what
   it would do (`codemagic.py start review`, then `codemagic.py log <id> "App Review"`).
+
+Each new version also has its news in the app, a few short lines at the top of `Shifty/Core/News.swift`, from the same
+What's New: without them the update opens no screen, and `check-swift.sh` says so.
 
 `scripts/testflight.sh` archives without signing (the team has no registered devices, so there is no
 development profile), signs the archive for no one with the app's entitlements (an unsigned archive

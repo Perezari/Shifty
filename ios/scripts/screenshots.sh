@@ -63,6 +63,7 @@ shoot now 08-now-dark
 shoot shifts 09-shifts-dark
 shoot calendar 10-calendar-dark
 xcrun simctl ui "$udid" appearance light
-# the hours report's page, not for the store
+# the hours report's page and what is new, not for the store
 shoot report report 9
+shoot news news 9
 ls -la build/screenshots
